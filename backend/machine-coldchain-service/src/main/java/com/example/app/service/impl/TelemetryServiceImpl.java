@@ -3,6 +3,7 @@ package com.example.app.service.impl;
 import com.example.app.dto.request.SimulatorModeRequest;
 import com.example.app.dto.response.TemperatureLogResponse;
 import com.example.app.entity.ConnectionStatus;
+import com.example.app.entity.AlertStatus;
 import com.example.app.entity.DoorStatus;
 import com.example.app.entity.MachineStatus;
 import com.example.app.entity.SensorStatus;
@@ -12,8 +13,10 @@ import com.example.app.entity.VendingMachine;
 import com.example.app.exception.BusinessRuleException;
 import com.example.app.exception.ResourceNotFoundException;
 import com.example.app.repository.TemperatureLogRepository;
+import com.example.app.repository.AlertRepository;
 import com.example.app.repository.VendingMachineRepository;
 import com.example.app.service.AlertService;
+import com.example.app.service.MachineStatusPublisher;
 import com.example.app.service.TelemetryService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
@@ -40,6 +43,8 @@ public class TelemetryServiceImpl implements TelemetryService {
     private final TemperatureLogRepository temperatureLogRepository;
     private final AlertService alertService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final AlertRepository alertRepository;
+    private final MachineStatusPublisher machineStatusPublisher;
     private final ConcurrentMap<Long, SimulatorModeRequest> simulationModes = new ConcurrentHashMap<>();
 
     @Override
@@ -81,6 +86,11 @@ public class TelemetryServiceImpl implements TelemetryService {
     public void captureOnlineMachines() {
         List<VendingMachine> onlineMachines = vendingMachineRepository.findByStatus(MachineStatus.ONLINE);
         for (VendingMachine machine : onlineMachines) {
+            if (machine.getLastPingAt() != null
+                    && java.time.Duration.between(machine.getLastPingAt(), LocalDateTime.now()).getSeconds() > 30) {
+                alertService.evaluateOffline(machine);
+                continue;
+            }
             SimulatorModeRequest configuration = simulationModes.getOrDefault(machine.getId(),
                     new SimulatorModeRequest(SimulationMode.NORMAL, null, null, false));
             SimulationMode mode = configuration.mode();
@@ -101,11 +111,16 @@ public class TelemetryServiceImpl implements TelemetryService {
         if (machine.getStatus() != MachineStatus.ONLINE && machine.getStatus() != MachineStatus.OFFLINE) {
             throw new BusinessRuleException("Chỉ có thể bật/tắt máy đang ONLINE hoặc OFFLINE.");
         }
+        MachineStatus previousStatus = machine.getStatus();
+        if (previousStatus == MachineStatus.OFFLINE) {
+            assertRecoveryReady(machine);
+        }
         machine.togglePower();
-        vendingMachineRepository.save(machine);
+        VendingMachine saved = vendingMachineRepository.save(machine);
         simulationModes.put(machineId, new SimulatorModeRequest(
                 machine.getStatus() == MachineStatus.OFFLINE ? SimulationMode.OFFLINE : SimulationMode.NORMAL,
                 null, null, false));
+        machineStatusPublisher.publish(saved);
     }
 
     @Override
@@ -115,18 +130,50 @@ public class TelemetryServiceImpl implements TelemetryService {
         simulationModes.put(machineId, request);
 
         if (request.mode() == SimulationMode.OFFLINE) {
+            boolean changed = machine.getStatus() != MachineStatus.OFFLINE;
             machine.changeStatus(MachineStatus.OFFLINE);
-            vendingMachineRepository.save(machine);
+            VendingMachine saved = vendingMachineRepository.save(machine);
+            if (changed) {
+                machineStatusPublisher.publish(saved);
+            }
             return request.triggerNow() ? emitOfflineState(machine) : null;
         }
 
-        if (machine.getStatus() == MachineStatus.OFFLINE) {
-            machine.changeStatus(MachineStatus.ONLINE);
-            vendingMachineRepository.save(machine);
-        }
         return request.triggerNow()
                 ? captureForMode(machine, request)
                 : null;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public void assertRecoveryReady(VendingMachine machine) {
+        if (alertRepository.existsByMachineIdAndStatusNot(machine.getId(), AlertStatus.RESOLVED)) {
+            throw new BusinessRuleException(
+                    "Không thể mở lại máy khi vẫn còn cảnh báo chưa xử lý; hãy giải quyết tất cả cảnh báo trước.");
+        }
+        SimulatorModeRequest currentMode = simulationModes.getOrDefault(machine.getId(),
+                new SimulatorModeRequest(SimulationMode.NORMAL, null, null, false));
+        if (currentMode.mode() != SimulationMode.NORMAL) {
+            throw new BusinessRuleException(
+                    "Trạng thái cảm biến/nhiệt độ hiện tại chưa ổn định để mở lại máy; hãy đặt VirtualIoTSimulator về NORMAL.");
+        }
+        TemperatureLog latest = temperatureLogRepository
+                .findTopByMachineIdOrderByRecordedAtDescIdDesc(machine.getId())
+                .orElseThrow(() -> new BusinessRuleException(
+                        "Không thể mở lại máy khi chưa có telemetry mới để xác nhận trạng thái ổn định."));
+        if (latest.getSensorStatus() == SensorStatus.ERROR
+                || latest.getConnectionStatus() == ConnectionStatus.OFFLINE
+                || latest.getDoorStatus() == DoorStatus.OPEN
+                || latest.getTemperature() == null
+                || !Double.isFinite(latest.getTemperature())
+                || latest.getTemperature() < machine.getTempMinThreshold().doubleValue()
+                || latest.getTemperature() > machine.getTempMaxThreshold().doubleValue()
+                || latest.getHumidity() == null
+                || !Double.isFinite(latest.getHumidity())
+                || latest.getHumidity() < 0.0 || latest.getHumidity() > 100.0) {
+            throw new BusinessRuleException(
+                    "Trạng thái cảm biến/nhiệt độ hiện tại chưa ổn định để mở lại máy; cần telemetry hợp lệ trong ngưỡng.");
+        }
     }
 
     private TemperatureLogResponse captureForMode(VendingMachine machine, SimulatorModeRequest configuration) {
@@ -197,9 +244,7 @@ public class TelemetryServiceImpl implements TelemetryService {
         }
         TemperatureLog log = temperatureLogRepository.save(new TemperatureLog(machine, temperature, humidity,
                 doorStatus, connectionStatus, sensorStatus, sensorError, recordedAt));
-        if (sensorStatus == SensorStatus.OK && connectionStatus == ConnectionStatus.ONLINE) {
-            alertService.evaluateTemperature(machine, temperature, temperature > 12.0);
-        }
+        alertService.evaluateTelemetry(machine, log, temperature > 12.0);
         TemperatureLogResponse response = TemperatureLogResponse.from(log);
         messagingTemplate.convertAndSend("/topic/telemetry/" + machine.getId(), response);
         return response;

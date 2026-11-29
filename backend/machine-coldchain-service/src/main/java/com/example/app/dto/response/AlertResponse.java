@@ -14,8 +14,19 @@ public record AlertResponse(
         LocalDateTime createdAt,
         LocalDateTime resolvedAt,
         String resolvedBy,
-        String resolutionNote
+        String resolutionNote,
+        String type,
+        LocalDateTime acknowledgedAt,
+        String acknowledgedBy,
+        String acknowledgeNote
 ) {
+    public AlertResponse(Long id, Long machineId, String alertType, String severity, String message,
+                         String status, LocalDateTime createdAt, LocalDateTime resolvedAt,
+                         String resolvedBy, String resolutionNote) {
+        this(id, machineId, alertType, severity, message, status, createdAt, resolvedAt,
+                resolvedBy, resolutionNote, alertType, null, null, null);
+    }
+
     public static AlertResponse from(Alert alert) {
         return new AlertResponse(
                 alert.getId(),
@@ -27,7 +38,11 @@ public record AlertResponse(
                 alert.getCreatedAt(),
                 alert.getResolvedAt(),
                 alert.getResolvedBy(),
-                alert.getResolutionNote()
+                alert.getResolutionNote(),
+                alert.getAlertType().name(),
+                alert.getAcknowledgedAt(),
+                alert.getAcknowledgedBy(),
+                alert.getAcknowledgeNote()
         );
     }
 }

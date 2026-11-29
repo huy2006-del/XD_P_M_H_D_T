@@ -1,6 +1,7 @@
 package com.example.app.controller;
 
 import com.example.app.dto.request.AlertResolveRequest;
+import com.example.app.dto.request.AlertAcknowledgeRequest;
 import com.example.app.dto.response.AlertResponse;
 import com.example.app.entity.AlertSeverity;
 import com.example.app.entity.AlertStatus;
@@ -35,8 +36,13 @@ public class AlertController {
     }
 
     @PatchMapping("/{id}/acknowledge")
-    public ResponseEntity<AlertResponse> acknowledge(@PathVariable Long id) {
-        return ResponseEntity.ok(alertService.acknowledge(id));
+    public ResponseEntity<AlertResponse> acknowledge(
+            @PathVariable Long id,
+            @Valid @RequestBody(required = false) AlertAcknowledgeRequest request
+    ) {
+        return ResponseEntity.ok(alertService.acknowledge(id,
+                request == null ? null : request.acknowledgedBy(),
+                request == null ? null : request.note()));
     }
 
     @PatchMapping("/{id}/resolve")

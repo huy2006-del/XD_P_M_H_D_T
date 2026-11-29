@@ -47,6 +47,15 @@ public class Alert {
     @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
 
+    @Column(name = "acknowledged_at", nullable = true)
+    private LocalDateTime acknowledgedAt;
+
+    @Column(name = "acknowledged_by", length = 150, nullable = true)
+    private String acknowledgedBy;
+
+    @Column(name = "acknowledge_note", length = 2000, nullable = true)
+    private String acknowledgeNote;
+
     @Column(name = "resolved_by", length = 150)
     private String resolvedBy;
 
@@ -71,11 +80,22 @@ public class Alert {
         return true;
     }
 
+    public void updateMessage(String message) {
+        this.message = message;
+    }
+
     public void acknowledge() {
+        acknowledge(null, null, LocalDateTime.now());
+    }
+
+    public void acknowledge(String acknowledgedBy, String acknowledgeNote, LocalDateTime acknowledgedAt) {
         if (status != AlertStatus.ACTIVE) {
             throw new IllegalStateException("Chỉ cảnh báo đang ACTIVE mới có thể tiếp nhận.");
         }
         status = AlertStatus.ACKNOWLEDGED;
+        this.acknowledgedBy = acknowledgedBy;
+        this.acknowledgeNote = acknowledgeNote;
+        this.acknowledgedAt = acknowledgedAt;
     }
 
     public void resolve(String resolvedBy, String resolutionNote, LocalDateTime resolvedAt) {

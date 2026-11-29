@@ -31,13 +31,13 @@ public class RabbitConfig {
     public static final String DISPENSE_RESULT_ROUTING_KEY = "order.dispense.result";
 
     public static final String DIRECT_EXCHANGE_NAME = "freshvend.direct.exchange";
-    public static final String DISPENSE_COMMAND_QUEUE = "dispense.command.queue";
-    public static final String DISPENSE_ROUTING_KEY = "dispense.command";
+    public static final String DISPENSE_COMMAND_QUEUE = "order.dispense.queue";
+    public static final String DISPENSE_ROUTING_KEY = "order.dispense.key";
 
     // Dead Letter Exchange & Queue
-    public static final String DLX_NAME = "freshvend.dlx";
-    public static final String DLQ_NAME = "dispense.failure.dlq";
-    public static final String DLQ_ROUTING_KEY = "dispense.failure";
+    public static final String DLX_NAME = "freshvend.dlx.exchange";
+    public static final String DLQ_NAME = "order.dispense.dlq";
+    public static final String DLQ_ROUTING_KEY = "order.dispense.dlq.key";
 
     @Bean
     public RabbitAdmin rabbitAdmin(ConnectionFactory connectionFactory) {
@@ -72,7 +72,7 @@ public class RabbitConfig {
                 .with(DLQ_ROUTING_KEY);
     }
 
-    // Queue dispense.command.queue (+ binding) do machine-coldchain-service khai báo và tiêu thụ.
+    // Queue order.dispense.queue (+ binding) do machine-coldchain-service khai báo và tiêu thụ.
     // Không khai báo lại ở đây để tránh xung đột tham số x-dead-letter-* (PRECONDITION_FAILED).
 
     @Bean

@@ -11,8 +11,10 @@ import com.example.app.entity.SimulationMode;
 import com.example.app.entity.TemperatureLog;
 import com.example.app.entity.VendingMachine;
 import com.example.app.repository.TemperatureLogRepository;
+import com.example.app.repository.AlertRepository;
 import com.example.app.repository.VendingMachineRepository;
 import com.example.app.service.AlertService;
+import com.example.app.service.MachineStatusPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +26,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -40,6 +44,10 @@ class TelemetryServiceImplTest {
     @Mock
     private AlertService alertService;
     @Mock
+    private AlertRepository alertRepository;
+    @Mock
+    private MachineStatusPublisher machineStatusPublisher;
+    @Mock
     private SimpMessagingTemplate messagingTemplate;
 
     private TelemetryServiceImpl telemetryService;
@@ -47,11 +55,12 @@ class TelemetryServiceImplTest {
 
     @BeforeEach
     void setUp() {
-        telemetryService = new TelemetryServiceImpl(machineRepository, logRepository, alertService, messagingTemplate);
+        telemetryService = new TelemetryServiceImpl(machineRepository, logRepository, alertService, messagingTemplate,
+                alertRepository, machineStatusPublisher);
         machine = spy(new VendingMachine("FV-TEST-1", "Test machine", "Model",
                 new Location("Test", "Address", "City", null, null), 1L));
         ReflectionTestUtils.setField(machine, "id", 1L);
-        when(machineRepository.findById(1L)).thenReturn(Optional.of(machine));
+        lenient().when(machineRepository.findById(1L)).thenReturn(Optional.of(machine));
         lenient().when(logRepository.save(any(TemperatureLog.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
         lenient().when(logRepository.findTopByMachineIdOrderByRecordedAtDescIdDesc(1L))
@@ -128,5 +137,48 @@ class TelemetryServiceImplTest {
         assertEquals(true, logCaptor.getValue().getTemperature() >= 11.0
                 && logCaptor.getValue().getTemperature() < 14.0);
         assertEquals(MachineStatus.ONLINE, machine.getStatus());
+    }
+
+    @Test
+    void recoveryIsBlockedWhileAnAlertIsUnresolved() {
+        when(alertRepository.existsByMachineIdAndStatusNot(1L,
+                com.example.app.entity.AlertStatus.RESOLVED)).thenReturn(true);
+
+        assertThrows(com.example.app.exception.BusinessRuleException.class,
+                () -> telemetryService.assertRecoveryReady(machine));
+    }
+
+    @Test
+    void recoveryIsBlockedWhileSimulatorRemainsInFaultMode() {
+        telemetryService.setSimulationMode(1L,
+                new SimulatorModeRequest(SimulationMode.TEMP_HIGH, null, null, false));
+        when(alertRepository.existsByMachineIdAndStatusNot(1L,
+                com.example.app.entity.AlertStatus.RESOLVED)).thenReturn(false);
+
+        assertThrows(com.example.app.exception.BusinessRuleException.class,
+                () -> telemetryService.assertRecoveryReady(machine));
+    }
+
+    @Test
+    void recoveryIsBlockedUntilLatestTelemetryIsStable() {
+        when(alertRepository.existsByMachineIdAndStatusNot(1L,
+                com.example.app.entity.AlertStatus.RESOLVED)).thenReturn(false);
+        when(logRepository.findTopByMachineIdOrderByRecordedAtDescIdDesc(1L)).thenReturn(Optional.of(
+                new TemperatureLog(machine, 13.0, 85.0, DoorStatus.CLOSED,
+                        ConnectionStatus.ONLINE, SensorStatus.OK, null, java.time.LocalDateTime.now())));
+
+        assertThrows(com.example.app.exception.BusinessRuleException.class,
+                () -> telemetryService.assertRecoveryReady(machine));
+    }
+
+    @Test
+    void recoveryPassesWhenNoAlertsSimulatorNormalAndTelemetryIsStable() {
+        when(alertRepository.existsByMachineIdAndStatusNot(1L,
+                com.example.app.entity.AlertStatus.RESOLVED)).thenReturn(false);
+        when(logRepository.findTopByMachineIdOrderByRecordedAtDescIdDesc(1L)).thenReturn(Optional.of(
+                new TemperatureLog(machine, 5.0, 85.0, DoorStatus.CLOSED,
+                        ConnectionStatus.ONLINE, SensorStatus.OK, null, java.time.LocalDateTime.now())));
+
+        telemetryService.assertRecoveryReady(machine);
     }
 }
