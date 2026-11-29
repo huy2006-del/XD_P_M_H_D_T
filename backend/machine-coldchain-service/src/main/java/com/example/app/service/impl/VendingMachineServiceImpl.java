@@ -7,14 +7,16 @@ import com.example.app.dto.response.MachineResponse;
 import com.example.app.entity.Location;
 import com.example.app.entity.MachineStatus;
 import com.example.app.entity.VendingMachine;
-import com.example.app.exception.DuplicateSerialNumberException;
 import com.example.app.exception.BusinessRuleException;
+import com.example.app.exception.DuplicateSerialNumberException;
 import com.example.app.exception.ResourceNotFoundException;
 import com.example.app.repository.LocationRepository;
 import com.example.app.repository.TemperatureLogRepository;
 import com.example.app.repository.VendingMachineRepository;
-import com.example.app.service.VendingMachineService;
 import com.example.app.service.AuditLogSupport;
+import com.example.app.service.MachineStatusPublisher;
+import com.example.app.service.TelemetryService;
+import com.example.app.service.VendingMachineService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -32,6 +34,8 @@ public class VendingMachineServiceImpl implements VendingMachineService {
     private final LocationRepository locationRepository;
     private final TemperatureLogRepository temperatureLogRepository;
     private final AuditLogClient auditLogClient;
+    private final TelemetryService telemetryService;
+    private final MachineStatusPublisher machineStatusPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -121,16 +125,36 @@ public class VendingMachineServiceImpl implements VendingMachineService {
     @Transactional
     public MachineResponse updateStatus(Long id, MachineStatus status) {
         VendingMachine machine = findMachine(id);
+        MachineStatus previousStatus = machine.getStatus();
+        if (status == MachineStatus.ONLINE && previousStatus != MachineStatus.ONLINE) {
+            telemetryService.assertRecoveryReady(machine);
+        }
         machine.changeStatus(status);
-        return toResponse(machineRepository.save(machine));
+        VendingMachine saved = machineRepository.save(machine);
+        if (previousStatus != status) {
+            machineStatusPublisher.publish(saved);
+            if (status == MachineStatus.ONLINE) {
+                recordMachineRecovered(saved);
+            }
+        }
+        return toResponse(saved);
+    }
+
+    private void recordMachineRecovered(VendingMachine machine) {
+        try {
+            AuditLogEvent event = AuditLogSupport.event("MACHINE_RECOVERED",
+                    "Khôi phục máy " + machine.getSerialNumber() + " về trạng thái ONLINE.", null);
+            auditLogClient.recordAuditLog(event);
+        } catch (RuntimeException exception) {
+            log.warn("Không ghi được audit MACHINE_RECOVERED qua identity-service; nghiệp vụ chính vẫn tiếp tục.",
+                    exception);
+        }
     }
 
     private MachineResponse toResponse(VendingMachine machine) {
-        Double currentTemp = temperatureLogRepository
-                .findTopByMachineIdOrderByRecordedAtDescIdDesc(machine.getId())
-                .map(log -> log.getTemperature())
-                .orElse(null);
-        return MachineResponse.from(machine, currentTemp);
+        return MachineResponse.from(machine,
+                temperatureLogRepository.findTopByMachineIdOrderByRecordedAtDescIdDesc(machine.getId())
+                        .orElse(null));
     }
 
     private BigDecimal thresholdOrDefault(BigDecimal threshold, BigDecimal defaultValue) {

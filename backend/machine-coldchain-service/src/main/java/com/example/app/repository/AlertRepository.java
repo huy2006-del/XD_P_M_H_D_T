@@ -21,4 +21,6 @@ public interface AlertRepository extends JpaRepository<Alert, Long>, JpaSpecific
             AlertType alertType,
             AlertStatus status
     );
+
+    boolean existsByMachineIdAndStatusNot(Long machineId, AlertStatus status);
 }

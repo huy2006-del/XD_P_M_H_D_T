@@ -1,5 +1,7 @@
 package com.example.app.service;
 
+import com.example.app.dto.request.SimulatorModeRequest;
+import com.example.app.entity.VendingMachine;
 import com.example.app.dto.response.TemperatureLogResponse;
 
 import java.util.List;
@@ -14,4 +16,8 @@ public interface TelemetryService {
     void captureOnlineMachines();
 
     void togglePower(Long machineId);
+
+    TemperatureLogResponse setSimulationMode(Long machineId, SimulatorModeRequest request);
+
+    void assertRecoveryReady(VendingMachine machine);
 }

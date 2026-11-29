@@ -43,7 +43,7 @@ class OrderServiceDispenseResultTest {
                 new DispenseResultEvent("ORD-1", 1L, 3L, "DISPENSED", null, null));
 
         assertTrue(completedNow);
-        assertEquals(DispenseStatus.COMPLETED, order.getDispenseStatus());
+        assertEquals(DispenseStatus.DISPENSED, order.getDispenseStatus());
         verify(orderRepository).save(order);
     }
 

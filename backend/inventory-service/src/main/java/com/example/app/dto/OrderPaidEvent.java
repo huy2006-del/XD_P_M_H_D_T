@@ -17,4 +17,6 @@ public class OrderPaidEvent {
     private Long machineId;
     private BigDecimal totalAmount;
     private LocalDateTime paidAt;
+    private String eventId;
+    private String correlationId;
 }

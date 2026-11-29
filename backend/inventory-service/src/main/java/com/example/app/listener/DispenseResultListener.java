@@ -14,9 +14,6 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class DispenseResultListener {
 
-    /** Mỗi lệnh nhả hàng ứng với 1 sản phẩm rơi xuống khay nhận. */
-    private static final int ITEMS_PER_DISPENSE = 1;
-
     private final OrderService orderService;
     private final InventoryService inventoryService;
 
@@ -37,9 +34,10 @@ public class DispenseResultListener {
         // Trừ kho tách giao dịch riêng: lỗi kho không được làm mất trạng thái COMPLETED của đơn
         // (hàng đã thực sự rơi ra). dispenseFIFO tự đồng bộ currentStock của khay bên machine-service.
         try {
-            inventoryService.dispenseFIFO(event.slotId(), ITEMS_PER_DISPENSE);
-            log.info("[STOCK DEDUCTED] orderId={}, slotId={}, quantity={}",
-                    event.orderId(), event.slotId(), ITEMS_PER_DISPENSE);
+            int quantity = event.quantity() != null ? event.quantity() : 1;
+            inventoryService.dispenseFIFO(event.slotId(), quantity);
+            log.info("[STOCK DEDUCTED] correlationId={}, orderCode={}, slotId={}, quantity={}",
+                    event.correlationId(), event.orderId(), event.slotId(), quantity);
         } catch (RuntimeException exception) {
             log.error("[STOCK DEDUCTION FAILED] Đơn {} đã COMPLETED nhưng chưa trừ được kho khay {}; cần đối soát thủ công.",
                     event.orderId(), event.slotId(), exception);

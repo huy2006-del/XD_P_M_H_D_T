@@ -29,8 +29,10 @@ public class DispenseDlqConsumer {
                                  @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) throws IOException {
         try {
             DispenseFailureResult result = dispenseWorkflowService.recordTerminalJam(request);
-            log.error("[DLQ TRIGGERED] Đơn hàng {} đã bị kẹt motor sau 3 lần thử!",
-                    request.orderId());
+            int attempt = request.retryCount() + 1;
+            log.error("[DLQ TRIGGERED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, status=JAMMED, refundVoucherCode={}",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt,
+                    deliveryTag, result.notification().refundVoucherCode());
             log.warn("[SLOT MAINTENANCE] machineId={}, slotId={} chuyển sang MAINTENANCE.",
                     result.notification().machineId(), result.notification().slotId());
             log.info("Đã hoàn trả Voucher cho khách hàng! orderId={}, voucher={}, refund={} percent.",
@@ -43,9 +45,13 @@ public class DispenseDlqConsumer {
             messagingTemplate.convertAndSend("/topic/kiosk-admin", result.notification());
             dispenseResultPublisher.publish(result.notification());
             channel.basicAck(deliveryTag, false);
+            log.info("[ACK SENT] DLQ PROCESSED | correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, status=JAMMED",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt,
+                    deliveryTag);
         } catch (RuntimeException exception) {
-            log.error("[DLQ PROCESSING FAILED] orderId={} chưa được xử lý; requeue DLQ message.",
-                    request.orderId(), exception);
+            log.error("[DLQ PROCESSING FAILED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, requeue=true",
+                    request.correlationId(), request.orderId(), request.lineItemId(),
+                    request.retryCount() + 1, deliveryTag, exception);
             channel.basicNack(deliveryTag, false, true);
         }
     }

@@ -5,5 +5,6 @@ public enum AlertType {
     TEMP_LOW,
     DOOR_AJAR,
     MOTOR_JAM,
-    OFFLINE
+    OFFLINE,
+    SENSOR_ERROR
 }

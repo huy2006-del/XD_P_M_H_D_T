@@ -38,6 +38,17 @@ public class DispenseWorkflowService {
         return dispenseOperationRepository.existsById(orderId);
     }
 
+    @Transactional(readOnly = true)
+    public boolean isCompleted(DispenseRequestMessage request) {
+        return dispenseOperationRepository.existsById(operationKey(request));
+    }
+
+    public String operationKey(DispenseRequestMessage request) {
+        return request.lineItemId() != null
+                ? request.orderId() + "#" + request.lineItemId()
+                : request.orderId();
+    }
+
     /**
      * Kiểm tra trạng thái cơ khí sau khi motor quay: máy không ONLINE (lỗi / OUT_OF_ORDER / bảo trì / offline)
      * hoặc khay đang JAMMED / MAINTENANCE thì coi như kẹt hàng.
@@ -64,12 +75,14 @@ public class DispenseWorkflowService {
     public DispenseNotification recordDispensed(DispenseRequestMessage request) {
         long machineId = parseMachineId(request.machineId());
         MachineSlot slot = findSlot(machineId, request.slotId());
+        String operationKey = operationKey(request);
         DispenseOperation operation = new DispenseOperation(
-                request.orderId(), machineId, slot.getId(), request.retryCount());
+                operationKey, machineId, slot.getId(), request.retryCount());
         dispenseOperationRepository.save(operation);
         return new DispenseNotification(
                 request.orderId(), machineId, slot.getId(), DispenseStatus.DISPENSED.name(),
-                "Nhả hàng thành công, mời nhận trái cây.", null, null);
+                "Nhả hàng thành công, mời nhận trái cây.", null, null,
+                request.eventId(), request.lineItemId(), request.quantity(), request.correlationId());
     }
 
     @Transactional
@@ -77,9 +90,10 @@ public class DispenseWorkflowService {
         long machineId = parseMachineId(request.machineId());
         MachineSlot slot = findSlot(machineId, request.slotId());
 
-        DispenseOperation operation = dispenseOperationRepository.findById(request.orderId())
+        String operationKey = operationKey(request);
+        DispenseOperation operation = dispenseOperationRepository.findById(operationKey)
                 .orElseGet(() -> new DispenseOperation(
-                        request.orderId(), machineId, slot.getId(), request.retryCount()));
+                        operationKey, machineId, slot.getId(), request.retryCount()));
         if (operation.getStatus() != DispenseStatus.JAMMED) {
             slot.markForMaintenance();
             machineSlotRepository.save(slot);
@@ -97,21 +111,23 @@ public class DispenseWorkflowService {
             operation.markJammed(request.retryCount() + 1, voucherCode, alert.getId());
             dispenseOperationRepository.save(operation);
             return new DispenseFailureResult(
-                    jamNotification(operation, slot), AlertResponse.from(alert));
+                    jamNotification(operation, slot, request), AlertResponse.from(alert));
         }
 
         Alert alert = alertRepository.findById(operation.getAlertId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Dispense operation is JAMMED but its motor-jam alert is missing"));
-        return new DispenseFailureResult(jamNotification(operation, slot), AlertResponse.from(alert));
+        return new DispenseFailureResult(jamNotification(operation, slot, request), AlertResponse.from(alert));
     }
 
-    private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot) {
+    private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot,
+                                                 DispenseRequestMessage request) {
         return new DispenseNotification(
-                operation.getOrderId(), operation.getMachineId(), operation.getSlotId(),
+                request.orderId(), operation.getMachineId(), operation.getSlotId(),
                 DispenseStatus.JAMMED.name(),
                 "Motor bị kẹt sau 3 lần thử; khay cần bảo trì.",
-                operation.getRefundVoucherCode(), operation.getRefundPercent());
+                operation.getRefundVoucherCode(), operation.getRefundPercent(), request.eventId(),
+                request.lineItemId(), request.quantity(), request.correlationId());
     }
 
     private MachineSlot findSlot(long machineId, String slotId) {
