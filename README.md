@@ -7,7 +7,7 @@ The backend modules are Eureka discovery, Spring Cloud Gateway, identity,
 inventory, and machine/cold-chain. Spring Boot, Spring Cloud, SpringDoc OpenAPI,
 and JJWT versions are managed by `backend/pom.xml`.
 
-## Run the whole project with Docker Compose (8 containers)
+## Run the whole project with Docker Compose (9 containers)
 
 Install Java 17+, Maven, and start Docker Desktop. Open a PowerShell terminal
 at the repository root (`C:\XD_P_M_H_D_T`).
@@ -25,9 +25,17 @@ To rebuild a single updated service without rebuilding everything, run
 `.\mvnw.cmd clean package -pl <module-name> -DskipTests` and then
 `docker compose restart <service-name>`.
 
-**Step 2 — Start all 8 containers (`postgres`, `rabbitmq`, `discovery-server`, `api-gateway`, `identity-service`, `inventory-service`, `machine-coldchain-service`, `frontend`):**
+**Step 2 — Start all 9 containers (`postgres`, `redis`, `rabbitmq`, `discovery-server`, `api-gateway`, `identity-service`, `inventory-service`, `machine-coldchain-service`, `frontend`):**
+
+Set the shared `JWT_SECRET` before running Compose. Keep the same value across
+restarts to preserve existing sessions.
 
 ```powershell
+$jwtBytes = [byte[]]::new(48)
+$jwtRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$jwtRandom.GetBytes($jwtBytes)
+$jwtRandom.Dispose()
+$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
 docker compose up -d
 
 ```
@@ -58,10 +66,12 @@ docker compose down
 Install Java 17+, Maven, Node.js/npm, and start Docker Desktop. Open separate
 PowerShell terminals at the repository root (`C:\XD_P_M_H_D_T`).
 
-**Terminal 1 — PostgreSQL & RabbitMQ:**
+**Terminal 1 — PostgreSQL, Redis & RabbitMQ:**
+
+Set `JWT_SECRET` in this terminal using the Compose setup above.
 
 ```powershell
-docker compose up -d postgres rabbitmq
+docker compose up -d postgres redis rabbitmq
 
 ```
 

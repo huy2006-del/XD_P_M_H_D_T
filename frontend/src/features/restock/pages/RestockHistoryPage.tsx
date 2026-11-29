@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ArrowDownToLine, Calendar, LoaderCircle, RefreshCw, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useAuthStore } from '../../auth/authStore';
 import { useRestockHistory } from '../hooks/useRestockHistory';
 
 function formatTimestamp(value: string): string {
@@ -14,6 +16,7 @@ function formatTimestamp(value: string): string {
 
 export function RestockHistoryPage() {
   const { history, loading, error, refresh } = useRestockHistory();
+  const canViewAudit = useAuthStore((state) => state.userProfile?.role === 'ADMIN');
   const [operatorFilter, setOperatorFilter] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -35,7 +38,12 @@ export function RestockHistoryPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Lịch sử tiếp hàng</h1>
-          <p className="mt-1 text-sm text-gray-500">Các lần nạp hàng được ghi nhận trong nhật ký hệ thống.</p>
+          <p className="mt-1 text-sm text-gray-500">Các phiên tiếp hàng đã hoàn tất.</p>
+          {canViewAudit && (
+            <Link to="/admin/audit-logs" className="text-sm font-medium text-blue-700 hover:underline">
+              Xem nhật ký nạp hàng cũ
+            </Link>
+          )}
         </div>
         <button
           type="button"
@@ -64,7 +72,7 @@ export function RestockHistoryPage() {
             type="search"
             value={operatorFilter}
             onChange={(event) => setOperatorFilter(event.target.value)}
-            placeholder="Lọc theo người thực hiện"
+            placeholder="Lọc theo mã người thực hiện"
             className="w-full rounded-lg border border-gray-200 py-2 pl-9 pr-3 text-sm"
           />
         </label>

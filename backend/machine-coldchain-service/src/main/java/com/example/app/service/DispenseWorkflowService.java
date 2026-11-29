@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -34,13 +35,9 @@ public class DispenseWorkflowService {
     private final AlertRepository alertRepository;
 
     @Transactional(readOnly = true)
-    public boolean isCompleted(String orderId) {
-        return dispenseOperationRepository.existsById(orderId);
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isCompleted(DispenseRequestMessage request) {
-        return dispenseOperationRepository.existsById(operationKey(request));
+    public Optional<DispenseNotification> completedNotification(DispenseRequestMessage request) {
+        return dispenseOperationRepository.findById(operationKey(request))
+                .map(operation -> notification(operation, request));
     }
 
     public String operationKey(DispenseRequestMessage request) {
@@ -79,10 +76,7 @@ public class DispenseWorkflowService {
         DispenseOperation operation = new DispenseOperation(
                 operationKey, machineId, slot.getId(), request.retryCount());
         dispenseOperationRepository.save(operation);
-        return new DispenseNotification(
-                request.orderId(), machineId, slot.getId(), DispenseStatus.DISPENSED.name(),
-                "Nhả hàng thành công, mời nhận trái cây.", null, null,
-                request.eventId(), request.lineItemId(), request.quantity(), request.correlationId());
+        return notification(operation, request);
     }
 
     @Transactional
@@ -111,21 +105,22 @@ public class DispenseWorkflowService {
             operation.markJammed(request.retryCount() + 1, voucherCode, alert.getId());
             dispenseOperationRepository.save(operation);
             return new DispenseFailureResult(
-                    jamNotification(operation, slot, request), AlertResponse.from(alert));
+                    notification(operation, request), AlertResponse.from(alert));
         }
 
         Alert alert = alertRepository.findById(operation.getAlertId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Dispense operation is JAMMED but its motor-jam alert is missing"));
-        return new DispenseFailureResult(jamNotification(operation, slot, request), AlertResponse.from(alert));
+        return new DispenseFailureResult(notification(operation, request), AlertResponse.from(alert));
     }
 
-    private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot,
-                                                 DispenseRequestMessage request) {
+    private DispenseNotification notification(DispenseOperation operation, DispenseRequestMessage request) {
+        String message = operation.getStatus() == DispenseStatus.JAMMED
+                ? "Motor bị kẹt sau 3 lần thử; khay cần bảo trì."
+                : "Nhả hàng thành công, mời nhận trái cây.";
         return new DispenseNotification(
                 request.orderId(), operation.getMachineId(), operation.getSlotId(),
-                DispenseStatus.JAMMED.name(),
-                "Motor bị kẹt sau 3 lần thử; khay cần bảo trì.",
+                operation.getStatus().name(), message,
                 operation.getRefundVoucherCode(), operation.getRefundPercent(), request.eventId(),
                 request.lineItemId(), request.quantity(), request.correlationId());
     }

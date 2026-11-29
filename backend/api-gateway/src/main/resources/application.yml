@@ -21,6 +21,11 @@ spring:
           predicates:
             - Path=/ws-freshvend/**
 
+        - id: coldchain-report
+          uri: lb://machine-coldchain-service
+          predicates:
+            - Path=/api/v1/reports/coldchain-health
+
         - id: inventory-slot-stock
           uri: lb://inventory-service
           predicates:

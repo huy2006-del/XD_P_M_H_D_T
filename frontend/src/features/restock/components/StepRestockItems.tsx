@@ -43,7 +43,7 @@ export const StepRestockItems: React.FC<Props> = ({
         const list = Array.isArray(data?.content) ? data.content : [];
         // Lọc nghiêm ngặt: không hết hạn, còn tồn kho, đúng sản phẩm khay
         const validBatches = list.filter((b) => {
-          const isDateValid = getDaysUntilExpiry(b.expiryDate) > 0;
+          const isDateValid = getDaysUntilExpiry(b.expiryDate) >= 0;
           return !b.expired && isDateValid && b.quantityRemaining > 0;
         });
 

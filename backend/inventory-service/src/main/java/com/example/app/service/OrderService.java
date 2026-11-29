@@ -29,6 +29,7 @@ public class OrderService {
 
     @Transactional
     public OrderResponse createOrder(CreateOrderRequest request) {
+        orderRepository.lockOrderCodeSequence();
         String orderCode = generateOrderCode();
 
         BigDecimal totalAmount = BigDecimal.ZERO;
@@ -84,69 +85,71 @@ public class OrderService {
     }
 
     /**
-     * Áp kết quả nhả hàng do machine-coldchain-service báo về:
-     * DISPENSED → đơn COMPLETED; JAMMED → đơn kẹt hàng, lưu mã voucher hoàn tiền cho khách.
-     * Chỉ chuyển từ PENDING hoặc DISPENSING; trạng thái kết thúc được bỏ qua.
+     * Registers one result under the order lock. The caller deducts inventory in the same transaction.
      *
-     * @return true nếu đơn vừa chuyển sang COMPLETED trong lần gọi này (caller cần trừ kho khay)
+     * @return quantity to deduct for a newly confirmed line, or zero
      */
     @Transactional
-    public boolean applyDispenseResult(DispenseResultEvent event) {
+    public int applyDispenseResult(DispenseResultEvent event) {
         Optional<Order> found = findOrderByReference(event.orderId());
         if (found.isEmpty()) {
-            log.warn("[DISPENSE RESULT] Không tìm thấy đơn '{}', bỏ qua kết quả {}.",
-                    event.orderId(), event.status());
-            return false;
+            log.warn("No order found for dispense result {}", event.orderId());
+            return 0;
         }
-
-        DispenseStatus target;
-        if ("DISPENSED".equals(event.status())) {
-            target = DispenseStatus.DISPENSED;
-        } else if ("COMPLETED".equals(event.status())) {
-            target = DispenseStatus.COMPLETED;
-        } else if ("JAMMED".equals(event.status())) {
-            target = DispenseStatus.JAMMED;
-        } else {
-            log.warn("[DISPENSE RESULT] Trạng thái không hợp lệ '{}' cho đơn {}.", event.status(), event.orderId());
-            return false;
-        }
-
         Order order = found.get();
         DispenseStatus current = order.getDispenseStatus();
-        if (current == DispenseStatus.DISPENSED
-                || current == DispenseStatus.COMPLETED
-                || current == DispenseStatus.JAMMED
-                || current == DispenseStatus.REFUNDED) {
-            log.info("[DISPENSE RESULT] Đơn {} đang {}, bỏ qua kết quả {} (đã xử lý hoặc trùng lặp).",
-                    order.getOrderCode(), order.getDispenseStatus(), target);
-            return false;
+        if (current == DispenseStatus.COMPLETED || current == DispenseStatus.DISPENSED
+                || current == DispenseStatus.REFUNDED || order.getPaymentStatus() != PaymentStatus.SUCCESS) {
+            return 0;
         }
-        if (current != DispenseStatus.PENDING && current != DispenseStatus.DISPENSING) {
-            log.info("[DISPENSE RESULT] Đơn {} đang {}, bỏ qua kết quả {}.",
-                    order.getOrderCode(), current, target);
-            return false;
+        if (!order.getMachineId().equals(event.machineId())) {
+            throw new IllegalArgumentException("Dispense result machine does not match the order");
+        }
+        DispenseStatus target = switch (event.status()) {
+            case "DISPENSED" -> DispenseStatus.DISPENSED;
+            case "COMPLETED" -> DispenseStatus.COMPLETED;
+            case "JAMMED" -> DispenseStatus.JAMMED;
+            default -> throw new IllegalArgumentException("Unknown dispense result: " + event.status());
+        };
+
+        List<OrderItem> matching = order.getItems().stream()
+                .filter(item -> event.slotId().equals(item.getSlotNumber().longValue()))
+                .filter(item -> event.lineItemId() == null || event.lineItemId().equals(item.getId()))
+                .toList();
+        if (matching.size() != 1) {
+            throw new IllegalArgumentException("Dispense result must identify one order line");
+        }
+        OrderItem item = matching.get(0);
+        if (item.getDispenseResult() != null) {
+            return 0;
+        }
+        if (event.lineItemId() != null && !item.getQuantity().equals(event.quantity())) {
+            throw new IllegalArgumentException("Dispense result quantity does not match the order line");
         }
 
-        order.setDispenseStatus(target);
-        if (target == DispenseStatus.JAMMED && event.refundVoucherCode() != null) {
-            order.setRefundVoucherCode(event.refundVoucherCode());
+        item.setDispenseResult(target);
+        if (target == DispenseStatus.JAMMED) {
+            order.setDispenseStatus(target);
+            if (event.refundVoucherCode() != null && order.getRefundVoucherCode() == null) {
+                order.setRefundVoucherCode(event.refundVoucherCode());
+            }
+        } else if (current != DispenseStatus.JAMMED
+                && order.getItems().stream().allMatch(line -> line.getDispenseResult() != null)) {
+            order.setDispenseStatus(target);
         }
-        orderRepository.save(order);
-        log.info("[DISPENSE RESULT] Đơn {} → {}{}", order.getOrderCode(), target,
-                order.getRefundVoucherCode() != null ? ", voucher=" + order.getRefundVoucherCode() : "");
-        return target == DispenseStatus.DISPENSED || target == DispenseStatus.COMPLETED;
+        return target == DispenseStatus.JAMMED ? 0 : item.getQuantity();
     }
 
     private Optional<Order> findOrderByReference(String reference) {
         if (reference == null || reference.isBlank()) {
             return Optional.empty();
         }
-        Optional<Order> byCode = orderRepository.findByOrderCode(reference);
+        Optional<Order> byCode = orderRepository.findByOrderCodeForUpdate(reference);
         if (byCode.isPresent() || !reference.chars().allMatch(Character::isDigit)) {
             return byCode;
         }
         try {
-            return orderRepository.findById(Long.parseLong(reference));
+            return orderRepository.findByIdForUpdate(Long.parseLong(reference));
         } catch (NumberFormatException exception) {
             return Optional.empty();
         }

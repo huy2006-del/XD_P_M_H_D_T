@@ -9,7 +9,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -27,27 +27,27 @@ class DispenseResultListenerTest {
 
     @Test
     void completedOrderDeductsOneItemFromSlot() {
-        when(orderService.applyDispenseResult(event)).thenReturn(true);
+        when(orderService.applyDispenseResult(event)).thenReturn(1);
 
         listener.onDispenseResult(event);
 
-        verify(inventoryService).dispenseFIFO(3L, 1);
+        verify(inventoryService).deductConfirmedDispense(3L, 1);
     }
 
     @Test
     void completedOrderDeductsReportedQuantity() {
         DispenseResultEvent quantityEvent = new DispenseResultEvent(
                 "ORD-2", 1L, 3L, "DISPENSED", null, null, "event-2", 44L, 3);
-        when(orderService.applyDispenseResult(quantityEvent)).thenReturn(true);
+        when(orderService.applyDispenseResult(quantityEvent)).thenReturn(3);
 
         listener.onDispenseResult(quantityEvent);
 
-        verify(inventoryService).dispenseFIFO(3L, 3);
+        verify(inventoryService).deductConfirmedDispense(3L, 3);
     }
 
     @Test
     void duplicateOrJammedResultDoesNotTouchStock() {
-        when(orderService.applyDispenseResult(event)).thenReturn(false);
+        when(orderService.applyDispenseResult(event)).thenReturn(0);
 
         listener.onDispenseResult(event);
 
@@ -55,10 +55,10 @@ class DispenseResultListenerTest {
     }
 
     @Test
-    void stockFailureDoesNotPropagateSoMessageIsNotRequeued() {
-        when(orderService.applyDispenseResult(event)).thenReturn(true);
-        doThrow(new IllegalStateException("không đủ hàng")).when(inventoryService).dispenseFIFO(3L, 1);
+    void stockFailurePropagatesForTransactionRollbackAndRetry() {
+        when(orderService.applyDispenseResult(event)).thenReturn(1);
+        doThrow(new IllegalStateException("không đủ hàng")).when(inventoryService).deductConfirmedDispense(3L, 1);
 
-        assertDoesNotThrow(() -> listener.onDispenseResult(event));
+        assertThrows(IllegalStateException.class, () -> listener.onDispenseResult(event));
     }
 }

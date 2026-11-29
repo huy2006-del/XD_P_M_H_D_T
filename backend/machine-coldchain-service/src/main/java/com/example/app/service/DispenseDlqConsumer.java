@@ -39,11 +39,11 @@ public class DispenseDlqConsumer {
                     request.orderId(), result.notification().refundVoucherCode(),
                     result.notification().refundPercent());
 
+            dispenseResultPublisher.publish(result.notification());
             String destination = "/topic/dispense/" + result.notification().machineId();
             messagingTemplate.convertAndSend(destination, result.notification());
             messagingTemplate.convertAndSend("/topic/alerts", result.alert());
             messagingTemplate.convertAndSend("/topic/kiosk-admin", result.notification());
-            dispenseResultPublisher.publish(result.notification());
             channel.basicAck(deliveryTag, false);
             log.info("[ACK SENT] DLQ PROCESSED | correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, status=JAMMED",
                     request.correlationId(), request.orderId(), request.lineItemId(), attempt,
