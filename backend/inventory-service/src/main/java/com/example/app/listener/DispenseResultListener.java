@@ -36,8 +36,8 @@ public class DispenseResultListener {
         try {
             int quantity = event.quantity() != null ? event.quantity() : 1;
             inventoryService.dispenseFIFO(event.slotId(), quantity);
-            log.info("[STOCK DEDUCTED] orderId={}, slotId={}, quantity={}",
-                    event.orderId(), event.slotId(), quantity);
+            log.info("[STOCK DEDUCTED] correlationId={}, orderCode={}, slotId={}, quantity={}",
+                    event.correlationId(), event.orderId(), event.slotId(), quantity);
         } catch (RuntimeException exception) {
             log.error("[STOCK DEDUCTION FAILED] Đơn {} đã COMPLETED nhưng chưa trừ được kho khay {}; cần đối soát thủ công.",
                     event.orderId(), event.slotId(), exception);

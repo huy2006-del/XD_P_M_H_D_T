@@ -24,10 +24,15 @@ public class DispenseCommandMessage implements Serializable {
     @Builder.Default
     private Integer quantity = 1;
     private String status;
+    private String slotId;
+    @Builder.Default
+    private boolean simulateJam = false;
+    private String correlationId;
 
     public DispenseCommandMessage(String orderId, Integer slot, Long machineId,
                                   LocalDateTime timestamp, Integer retryCount) {
-        this(orderId, slot, machineId, timestamp, retryCount, null, null, 1, null);
+        this(orderId, slot, machineId, timestamp, retryCount, null, null, 1, null,
+                slot == null ? null : slot.toString(), false, null);
     }
 
     public void setQuantity(Integer quantity) {

@@ -86,7 +86,7 @@ public class OrderService {
     /**
      * Áp kết quả nhả hàng do machine-coldchain-service báo về:
      * DISPENSED → đơn COMPLETED; JAMMED → đơn kẹt hàng, lưu mã voucher hoàn tiền cho khách.
-     * Chỉ chuyển từ PENDING nên message trùng lặp không ghi đè hay xử lý lại.
+     * Chỉ chuyển từ PENDING hoặc DISPENSING; trạng thái kết thúc được bỏ qua.
      *
      * @return true nếu đơn vừa chuyển sang COMPLETED trong lần gọi này (caller cần trừ kho khay)
      */
@@ -100,7 +100,9 @@ public class OrderService {
         }
 
         DispenseStatus target;
-        if ("DISPENSED".equals(event.status()) || "COMPLETED".equals(event.status())) {
+        if ("DISPENSED".equals(event.status())) {
+            target = DispenseStatus.DISPENSED;
+        } else if ("COMPLETED".equals(event.status())) {
             target = DispenseStatus.COMPLETED;
         } else if ("JAMMED".equals(event.status())) {
             target = DispenseStatus.JAMMED;
@@ -110,9 +112,18 @@ public class OrderService {
         }
 
         Order order = found.get();
-        if (order.getDispenseStatus() != DispenseStatus.PENDING) {
+        DispenseStatus current = order.getDispenseStatus();
+        if (current == DispenseStatus.DISPENSED
+                || current == DispenseStatus.COMPLETED
+                || current == DispenseStatus.JAMMED
+                || current == DispenseStatus.REFUNDED) {
             log.info("[DISPENSE RESULT] Đơn {} đang {}, bỏ qua kết quả {} (đã xử lý hoặc trùng lặp).",
                     order.getOrderCode(), order.getDispenseStatus(), target);
+            return false;
+        }
+        if (current != DispenseStatus.PENDING && current != DispenseStatus.DISPENSING) {
+            log.info("[DISPENSE RESULT] Đơn {} đang {}, bỏ qua kết quả {}.",
+                    order.getOrderCode(), current, target);
             return false;
         }
 
@@ -123,7 +134,7 @@ public class OrderService {
         orderRepository.save(order);
         log.info("[DISPENSE RESULT] Đơn {} → {}{}", order.getOrderCode(), target,
                 order.getRefundVoucherCode() != null ? ", voucher=" + order.getRefundVoucherCode() : "");
-        return target == DispenseStatus.COMPLETED;
+        return target == DispenseStatus.DISPENSED || target == DispenseStatus.COMPLETED;
     }
 
     private Optional<Order> findOrderByReference(String reference) {

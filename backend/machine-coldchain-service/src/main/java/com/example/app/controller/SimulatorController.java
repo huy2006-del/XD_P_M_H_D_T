@@ -4,6 +4,7 @@ import com.example.app.dto.request.SimulatorModeRequest;
 import com.example.app.dto.response.TemperatureLogResponse;
 import com.example.app.entity.SimulationMode;
 import com.example.app.service.TelemetryService;
+import com.example.app.service.RetryPublishFailureSimulator;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
@@ -26,6 +27,7 @@ public class SimulatorController {
     private static final double SPIKE_HUMIDITY = 85.0;
 
     private final TelemetryService telemetryService;
+    private final RetryPublishFailureSimulator retryPublishFailureSimulator;
 
     @PostMapping("/mode")
     public ResponseEntity<TemperatureLogResponse> setMode(
@@ -65,5 +67,14 @@ public class SimulatorController {
     public ResponseEntity<Void> togglePower(@PathVariable Long machineId) {
         telemetryService.togglePower(machineId);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/fail-next-retry-publish")
+    public ResponseEntity<Void> failNextRetryPublish(
+            @PathVariable Long machineId,
+            @RequestParam(defaultValue = "1") int count
+    ) {
+        retryPublishFailureSimulator.scheduleFailure(machineId.toString(), count);
+        return ResponseEntity.ok().build();
     }
 }

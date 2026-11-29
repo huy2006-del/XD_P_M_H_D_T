@@ -6,7 +6,6 @@ import com.example.app.dto.request.DispenseRequestMessage;
 import com.example.app.dto.response.DispenseNotification;
 import com.example.app.exception.MotorJammedException;
 import com.rabbitmq.client.Channel;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -21,7 +20,6 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Slf4j
 @Component
-@RequiredArgsConstructor
 public class DispenseConsumer {
 
     private static final int MAX_ATTEMPTS = 3;
@@ -32,6 +30,27 @@ public class DispenseConsumer {
     private final SimpMessagingTemplate messagingTemplate;
     private final DispenseWorkflowService dispenseWorkflowService;
     private final DispenseResultPublisher dispenseResultPublisher;
+    private final RetryPublishFailureSimulator retryPublishFailureSimulator;
+
+    public DispenseConsumer(RabbitTemplate rabbitTemplate,
+                            SimpMessagingTemplate messagingTemplate,
+                            DispenseWorkflowService dispenseWorkflowService,
+                            DispenseResultPublisher dispenseResultPublisher) {
+        this(rabbitTemplate, messagingTemplate, dispenseWorkflowService, dispenseResultPublisher,
+                new RetryPublishFailureSimulator());
+    }
+
+    public DispenseConsumer(RabbitTemplate rabbitTemplate,
+                            SimpMessagingTemplate messagingTemplate,
+                            DispenseWorkflowService dispenseWorkflowService,
+                            DispenseResultPublisher dispenseResultPublisher,
+                            RetryPublishFailureSimulator retryPublishFailureSimulator) {
+        this.rabbitTemplate = rabbitTemplate;
+        this.messagingTemplate = messagingTemplate;
+        this.dispenseWorkflowService = dispenseWorkflowService;
+        this.dispenseResultPublisher = dispenseResultPublisher;
+        this.retryPublishFailureSimulator = retryPublishFailureSimulator;
+    }
 
     @RabbitListener(
             queues = RabbitMQConfig.DISPENSE_QUEUE,
@@ -44,11 +63,14 @@ public class DispenseConsumer {
     ) throws IOException {
 
         // 1. Kiểm tra đơn hàng đã xử lý trước đó
-        if (dispenseWorkflowService.isCompleted(request.orderId())) {
+        boolean completed = request.lineItemId() == null
+                ? dispenseWorkflowService.isCompleted(request.orderId())
+                : dispenseWorkflowService.isCompleted(request);
+        if (completed) {
 
             log.info(
-                    "[DUPLICATE DISPENSE IGNORED] orderId={} đã được xử lý trước đó.",
-                    request.orderId()
+                    "[DUPLICATE DISPENSE IGNORED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt(request), deliveryTag
             );
 
             channel.basicAck(deliveryTag, false);
@@ -154,10 +176,16 @@ public class DispenseConsumer {
             channel.basicNack(deliveryTag, false, true);
 
             log.warn(
-                    "[NACK SENT] REQUEUE | orderId={}, deliveryTag={}",
-                    request.orderId(),
+                    "[NACK SENT] REQUEUE | correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, requeue=true",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt(request),
                     deliveryTag
             );
+        } catch (RuntimeException exception) {
+            log.error("[DISPENSE PROCESSING FAILED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, pushing-to-DLQ",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt(request), deliveryTag, exception);
+            channel.basicNack(deliveryTag, false, false);
+            log.warn("[NACK SENT] DEAD LETTER | correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, requeue=false",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt(request), deliveryTag);
         }
     }
 
@@ -172,6 +200,10 @@ public class DispenseConsumer {
                         MOTOR_MAX_MILLIS + 1
                 )
         );
+    }
+
+    private int attempt(DispenseRequestMessage request) {
+        return request.retryCount() + 1;
     }
 
     /**
@@ -189,8 +221,9 @@ public class DispenseConsumer {
         if (attempt >= MAX_ATTEMPTS) {
 
             log.error(
-                    "[DISPENSE FAILED] orderId={} đã hết {} lần thử; chuyển sang DLQ.",
-                    request.orderId(),
+                    "[DISPENSE FAILED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, exhausted={} chuyển sang DLQ.",
+                    request.correlationId(), request.orderId(), request.lineItemId(), attempt,
+                    deliveryTag,
                     MAX_ATTEMPTS
             );
 
@@ -210,6 +243,10 @@ public class DispenseConsumer {
 
             // 10. Chờ trước khi Retry
             Thread.sleep(500L * attempt);
+
+            if (retryPublishFailureSimulator.consumeFailure(request.machineId())) {
+                throw new AmqpException("Simulated retry publish failure");
+            }
 
             DispenseRequestMessage retry =
                     request.withRetryCount(

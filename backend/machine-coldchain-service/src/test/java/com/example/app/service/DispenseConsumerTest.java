@@ -13,12 +13,15 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
 import com.example.app.exception.MotorJammedException;
+import org.springframework.amqp.AmqpException;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -115,5 +118,20 @@ class DispenseConsumerTest {
 
         verify(channel).basicAck(74L, false);
         verifyNoInteractions(rabbitTemplate, messagingTemplate);
+    }
+
+    @Test
+    void retryPublishFailureNacksOriginalForRequeue() throws Exception {
+        DispenseRequestMessage request = new DispenseRequestMessage("ORD-6", "12", "A1", true);
+        when(dispenseWorkflowService.isCompleted("ORD-6")).thenReturn(false);
+        doThrow(new AmqpException("publish failed")).when(rabbitTemplate).convertAndSend(
+                eq(RabbitMQConfig.DIRECT_EXCHANGE),
+                eq(RabbitMQConfig.DISPENSE_ROUTING_KEY),
+                (Object) any());
+
+        assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 76L));
+
+        verify(channel).basicNack(76L, false, true);
+        verify(channel, never()).basicAck(76L, false);
     }
 }

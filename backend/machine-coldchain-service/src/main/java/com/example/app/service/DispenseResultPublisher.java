@@ -29,7 +29,8 @@ public class DispenseResultPublisher {
                 notification.refundPercent(),
                 notification.eventId(),
                 notification.lineItemId(),
-                notification.quantity());
+                notification.quantity(),
+                notification.correlationId());
         try {
             rabbitTemplate.convertAndSend(
                     RabbitMQConfig.ORDER_EXCHANGE,

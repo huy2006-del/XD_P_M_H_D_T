@@ -13,7 +13,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class PaymentService {
@@ -35,6 +38,21 @@ public class PaymentService {
 
         // Tránh xử lý lại nếu đơn hàng đã được cập nhật thành công trước đó
         if (order.getPaymentStatus() == PaymentStatus.SUCCESS) {
+            log.info("[DUPLICATE WEBHOOK IGNORED] correlationId={}, orderCode={}",
+                    resolveCorrelationId(request, order), order.getOrderCode());
+            return orderService.getOrderByCode(order.getOrderCode());
+        }
+
+        String responseCode = request.getResponseCode();
+        if (responseCode == null || responseCode.isBlank()) {
+            responseCode = "00";
+        }
+        String correlationId = resolveCorrelationId(request, order);
+        if (!"00".equalsIgnoreCase(responseCode) && !"SUCCESS".equalsIgnoreCase(responseCode)) {
+            order.setPaymentStatus(PaymentStatus.FAILED);
+            orderRepository.save(order);
+            log.warn("[PAYMENT FAILED] correlationId={}, orderCode={}, responseCode={}",
+                    correlationId, order.getOrderCode(), responseCode);
             return orderService.getOrderByCode(order.getOrderCode());
         }
 
@@ -43,16 +61,31 @@ public class PaymentService {
         orderRepository.save(order);
 
         // 2. Bắn Event vào RabbitMQ
+        String eventId = UUID.randomUUID().toString();
         OrderPaidEvent paidEvent = OrderPaidEvent.builder()
                 .orderId(order.getId())
                 .orderCode(order.getOrderCode())
                 .machineId(order.getMachineId())
                 .totalAmount(order.getTotalAmount())
                 .paidAt(LocalDateTime.now())
+                .eventId(eventId)
+                .correlationId(correlationId)
                 .build();
 
-        rabbitTemplate.convertAndSend(exchange, routingKey, paidEvent);
+        rabbitTemplate.convertAndSend(
+                exchange == null ? "freshvend.order.exchange" : exchange,
+                routingKey == null ? "order.paid" : routingKey,
+                paidEvent);
+        log.info("[ORDER_PAID PUBLISHED] correlationId={}, orderCode={}, orderId={}, machineId={}",
+                correlationId, order.getOrderCode(), order.getId(), order.getMachineId());
 
         return orderService.getOrderByCode(order.getOrderCode());
+    }
+
+    private String resolveCorrelationId(PaymentWebhookRequest request, Order order) {
+        if (request.getCorrelationId() != null && !request.getCorrelationId().isBlank()) {
+            return request.getCorrelationId();
+        }
+        return "CORR-" + order.getOrderCode();
     }
 }

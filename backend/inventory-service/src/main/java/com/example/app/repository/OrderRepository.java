@@ -16,6 +16,9 @@ import java.util.Optional;
 public interface OrderRepository extends JpaRepository<Order, Long> {
     Optional<Order> findByOrderCode(String orderCode);
 
+    @Query("select o from Order o left join fetch o.items where o.orderCode = :orderCode")
+    Optional<Order> findByOrderCodeWithItems(@Param("orderCode") String orderCode);
+
     @Query(value = "SELECT COUNT(*) FROM orders WHERE DATE(created_at) = CURRENT_DATE", nativeQuery = true)
     long countTodayOrders();
 
