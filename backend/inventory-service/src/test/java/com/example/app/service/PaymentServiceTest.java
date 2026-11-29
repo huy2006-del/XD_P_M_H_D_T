@@ -24,19 +24,18 @@ class PaymentServiceTest {
     @Mock private OrderRepository orderRepository;
     @Mock private RabbitTemplate rabbitTemplate;
     @Mock private OrderService orderService;
-    @Mock private InventoryService inventoryService;
     private PaymentService service;
     private Order order;
 
     @BeforeEach
     void setUp() {
-        service = new PaymentService(orderRepository, rabbitTemplate, orderService, inventoryService);
+        service = new PaymentService(orderRepository, rabbitTemplate, orderService);
         order = Order.builder()
                 .id(10L).orderCode("ORD-1").machineId(12L)
                 .totalAmount(new BigDecimal("50000"))
                 .paymentStatus(PaymentStatus.PENDING)
                 .build();
-        when(orderRepository.findByOrderCodeForUpdate("ORD-1")).thenReturn(Optional.of(order));
+        when(orderRepository.findByOrderCode("ORD-1")).thenReturn(Optional.of(order));
         when(orderService.getOrderByCode("ORD-1")).thenReturn(mock(OrderResponse.class));
     }
 

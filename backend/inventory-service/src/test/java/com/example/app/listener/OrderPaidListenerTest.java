@@ -36,7 +36,7 @@ class OrderPaidListenerTest {
                 .unitPrice(BigDecimal.ONE).subtotal(BigDecimal.valueOf(2))
                 .build();
         order.addItem(item);
-        when(orderRepository.findByOrderCodeForUpdate("ORD-1")).thenReturn(Optional.of(order));
+        when(orderRepository.findByOrderCodeWithItems("ORD-1")).thenReturn(Optional.of(order));
         OrderPaidEvent event = OrderPaidEvent.builder()
                 .orderCode("ORD-1").machineId(12L).correlationId("CORR-1").build();
 
@@ -61,7 +61,7 @@ class OrderPaidListenerTest {
         Order order = Order.builder()
                 .orderCode("ORD-1").paymentStatus(PaymentStatus.SUCCESS)
                 .dispenseStatus(DispenseStatus.DISPENSING).build();
-        when(orderRepository.findByOrderCodeForUpdate("ORD-1")).thenReturn(Optional.of(order));
+        when(orderRepository.findByOrderCodeWithItems("ORD-1")).thenReturn(Optional.of(order));
 
         listener.onOrderPaid(OrderPaidEvent.builder().orderCode("ORD-1").correlationId("CORR-1").build());
 
