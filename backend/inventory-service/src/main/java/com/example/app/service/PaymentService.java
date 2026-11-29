@@ -5,6 +5,7 @@ import com.example.app.dto.OrderResponse;
 import com.example.app.dto.PaymentWebhookRequest;
 import com.example.app.entity.Order;
 import com.example.app.entity.PaymentStatus;
+import com.example.app.exception.ResourceNotFoundException;
 import com.example.app.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -24,6 +25,7 @@ public class PaymentService {
     private final OrderRepository orderRepository;
     private final RabbitTemplate rabbitTemplate;
     private final OrderService orderService;
+    private final InventoryService inventoryService;
 
     @Value("${rabbitmq.exchange.order:freshvend.order.exchange}")
     private String exchange;
@@ -33,8 +35,8 @@ public class PaymentService {
 
     @Transactional
     public OrderResponse processWebhook(PaymentWebhookRequest request) {
-        Order order = orderRepository.findByOrderCode(request.getOrderCode())
-                .orElseThrow(() -> new RuntimeException("Order not found: " + request.getOrderCode()));
+        Order order = orderRepository.findByOrderCodeForUpdate(request.getOrderCode())
+                .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + request.getOrderCode()));
 
         // Tránh xử lý lại nếu đơn hàng đã được cập nhật thành công trước đó
         if (order.getPaymentStatus() == PaymentStatus.SUCCESS) {
@@ -56,6 +58,12 @@ public class PaymentService {
             return orderService.getOrderByCode(order.getOrderCode());
         }
 
+        if (request.getAmount().compareTo(order.getTotalAmount()) != 0) {
+            throw new IllegalArgumentException("Payment amount must match the order total");
+        }
+
+        inventoryService.verifyStockBeforePayment(order);
+
         // 1. Cập nhật trạng thái thanh toán
         order.setPaymentStatus(PaymentStatus.SUCCESS);
         orderRepository.save(order);
@@ -70,6 +78,7 @@ public class PaymentService {
                 .paidAt(LocalDateTime.now())
                 .eventId(eventId)
                 .correlationId(correlationId)
+                .simulateJam(request.isSimulateJam())
                 .build();
 
         rabbitTemplate.convertAndSend(

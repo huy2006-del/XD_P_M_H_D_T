@@ -123,22 +123,15 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
         setCurrentOrder((prev) => prev ? { ...prev, dispenseStatus: 'JAMMED', refundVoucherCode: notification.refundVoucherCode ?? prev.refundVoucherCode } : prev);
         setPaymentStatus('JAMMED');
       } else if (notification.status === 'DISPENSED' || notification.status === 'COMPLETED') {
-        // Không cho phép dispense trước khi backend xác nhận thanh toán thành công
-        if (currentOrder.paymentStatus !== 'SUCCESS' && currentState !== 'SUCCESS') {
-          void kioskService.getOrderStatus(currentOrder.orderId).then((latest) => {
-            setCurrentOrder(latest);
-            if (latest.paymentStatus === 'SUCCESS' && (latest.dispenseStatus === 'DISPENSED' || latest.dispenseStatus === 'COMPLETED')) {
-              processedDispenseOrderRef.current = orderKey;
-              setResetTimer(5);
-              setPaymentStatus('DISPENSING');
-            }
-          }).catch(() => {});
-          return;
-        }
-        if (processedDispenseOrderRef.current === orderKey) return;
-        processedDispenseOrderRef.current = orderKey;
-        setResetTimer(5);
-        setPaymentStatus('DISPENSING');
+        // RabbitMQ emits one result per line. Only the order API can confirm the whole order.
+        void kioskService.getOrderStatus(currentOrder.orderId).then((latest) => {
+          if (latest.paymentStatus !== 'SUCCESS' || !['DISPENSED', 'COMPLETED'].includes(latest.dispenseStatus)) return;
+          if (processedDispenseOrderRef.current === orderKey) return;
+          processedDispenseOrderRef.current = orderKey;
+          setCurrentOrder(latest);
+          setResetTimer(5);
+          setPaymentStatus('DISPENSING');
+        }).catch(() => {});
       }
     }
   );
@@ -207,9 +200,10 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   };
 
   // Backend hiện cung cấp GET /orders/{id}; polling tới khi có kết quả thanh toán và nhả hàng.
+  const pollingOrderId = currentOrder?.orderId;
   useEffect(() => {
-    if (!currentOrder || !['PENDING', 'SUCCESS', 'EXPIRED'].includes(paymentStatus)) return;
-    const orderId = currentOrder.orderId;
+    if (!pollingOrderId || !['PENDING', 'SUCCESS', 'EXPIRED'].includes(paymentStatus)) return;
+    const orderId = pollingOrderId;
 
     if (paymentStatus === 'PENDING') {
       // [FIX] Chỉ giảm bộ đếm thuần túy, không gọi setPaymentStatus bên trong updater
@@ -266,7 +260,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       }
       clearInterval(polling);
     };
-  }, [currentOrder, paymentStatus]);
+  }, [pollingOrderId, paymentStatus]);
 
   // [FIX] Tách chuyển trạng thái EXPIRED ra effect riêng khi đồng hồ chạm 0
   useEffect(() => {

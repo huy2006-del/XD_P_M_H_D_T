@@ -44,8 +44,10 @@ public class BatchService {
         if (productId != null) {
             spec = spec.and((root, cq, cb) -> cb.equal(root.get("product").get("id"), productId));
         }
-        if (Boolean.TRUE.equals(expired)) {
-            spec = spec.and((root, cq, cb) -> cb.lessThan(root.<LocalDate>get("expiryDate"), today));
+        if (expired != null) {
+            spec = spec.and((root, cq, cb) -> expired
+                    ? cb.lessThan(root.<LocalDate>get("expiryDate"), today)
+                    : cb.greaterThanOrEqualTo(root.<LocalDate>get("expiryDate"), today));
         }
         if (expiringWithinDays != null) {
             LocalDate limit = today.plusDays(expiringWithinDays);

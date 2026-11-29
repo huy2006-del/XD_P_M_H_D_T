@@ -4,6 +4,10 @@ server:
 spring:
   application:
     name: inventory-service
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/freshvend_inventory}
     username: ${DB_USERNAME:freshvend_user}
@@ -20,6 +24,18 @@ spring:
     listener:
       simple:
         prefetch: 1
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-attempts: 3
+          initial-interval: 500ms
+          multiplier: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 500ms
+      timeout: 500ms
 
 eureka:
   client:
@@ -37,3 +53,9 @@ vietqr:
   bank-id: MB
   account-no: "0000000000"
   account-name: FRESHVEND
+jwt:
+  secret: ${JWT_SECRET:FreshVendSuperSecretKeyForJWTSignatureVerification2026MustBe256Bits!}
+
+internal:
+  gateway:
+    secret: ${INTERNAL_GATEWAY_SECRET:FV_INTERNAL_GATEWAY_SECRET_2026}

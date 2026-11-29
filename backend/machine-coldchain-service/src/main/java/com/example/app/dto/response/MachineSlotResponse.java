@@ -14,7 +14,8 @@ public record MachineSlotResponse(
         Long productId,
         String productName,
         BigDecimal productPrice,
-        String productImageUrl
+        String productImageUrl,
+        boolean productActive
 ) {
     public static MachineSlotResponse from(MachineSlot slot, ProductDTO product) {
         return new MachineSlotResponse(
@@ -26,7 +27,8 @@ public record MachineSlotResponse(
                 slot.getProductId(),
                 product == null ? null : product.name(),
                 product == null ? null : product.price(),
-                product == null ? null : product.imageUrl()
+                product == null ? null : product.imageUrl(),
+                product != null && product.isActive()
         );
     }
 }
