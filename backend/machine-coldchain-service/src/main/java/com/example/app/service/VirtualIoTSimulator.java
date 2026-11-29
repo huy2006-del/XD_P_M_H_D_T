@@ -5,6 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+/**
+ * Generates simulated machine telemetry inside the Spring Boot application.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -15,6 +18,6 @@ public class VirtualIoTSimulator {
     @Scheduled(fixedRate = 10_000)
     public void generateTelemetry() {
         telemetryService.captureOnlineMachines();
-        log.info("📡 [Virtual-IoT Simulator] Đang quét và sinh dữ liệu telemetry định kỳ (10s) cho các máy ONLINE...");
+        log.info("[VirtualIoTSimulator] Phần mềm mô phỏng đang sinh telemetry định kỳ (10s) cho máy ONLINE...");
     }
 }

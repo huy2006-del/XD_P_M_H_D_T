@@ -7,14 +7,14 @@ import com.example.app.dto.response.MachineResponse;
 import com.example.app.entity.Location;
 import com.example.app.entity.MachineStatus;
 import com.example.app.entity.VendingMachine;
-import com.example.app.exception.DuplicateSerialNumberException;
 import com.example.app.exception.BusinessRuleException;
+import com.example.app.exception.DuplicateSerialNumberException;
 import com.example.app.exception.ResourceNotFoundException;
 import com.example.app.repository.LocationRepository;
 import com.example.app.repository.TemperatureLogRepository;
 import com.example.app.repository.VendingMachineRepository;
-import com.example.app.service.VendingMachineService;
 import com.example.app.service.AuditLogSupport;
+import com.example.app.service.VendingMachineService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -126,11 +126,9 @@ public class VendingMachineServiceImpl implements VendingMachineService {
     }
 
     private MachineResponse toResponse(VendingMachine machine) {
-        Double currentTemp = temperatureLogRepository
-                .findTopByMachineIdOrderByRecordedAtDescIdDesc(machine.getId())
-                .map(log -> log.getTemperature())
-                .orElse(null);
-        return MachineResponse.from(machine, currentTemp);
+        return MachineResponse.from(machine,
+                temperatureLogRepository.findTopByMachineIdOrderByRecordedAtDescIdDesc(machine.getId())
+                        .orElse(null));
     }
 
     private BigDecimal thresholdOrDefault(BigDecimal threshold, BigDecimal defaultValue) {

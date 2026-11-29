@@ -8,13 +8,29 @@ public record DispenseRequestMessage(
         @NotBlank String machineId,
         @NotBlank String slotId,
         boolean simulateJam,
-        @Min(0) int retryCount
+        @Min(0) int retryCount,
+        String eventId,
+        Long lineItemId,
+        @Min(1) Integer quantity,
+        String status
 ) {
+    public DispenseRequestMessage {
+        if (quantity == null) {
+            quantity = 1;
+        }
+    }
+
     public DispenseRequestMessage(String orderId, String machineId, String slotId, boolean simulateJam) {
-        this(orderId, machineId, slotId, simulateJam, 0);
+        this(orderId, machineId, slotId, simulateJam, 0, null, null, 1, null);
+    }
+
+    public DispenseRequestMessage(String orderId, String machineId, String slotId,
+                                  boolean simulateJam, int retryCount) {
+        this(orderId, machineId, slotId, simulateJam, retryCount, null, null, 1, null);
     }
 
     public DispenseRequestMessage withRetryCount(int updatedRetryCount) {
-        return new DispenseRequestMessage(orderId, machineId, slotId, simulateJam, updatedRetryCount);
+        return new DispenseRequestMessage(orderId, machineId, slotId, simulateJam, updatedRetryCount,
+                eventId, lineItemId, quantity, status);
     }
 }

@@ -69,7 +69,8 @@ public class DispenseWorkflowService {
         dispenseOperationRepository.save(operation);
         return new DispenseNotification(
                 request.orderId(), machineId, slot.getId(), DispenseStatus.DISPENSED.name(),
-                "Nhả hàng thành công, mời nhận trái cây.", null, null);
+                "Nhả hàng thành công, mời nhận trái cây.", null, null,
+                request.eventId(), request.lineItemId(), request.quantity());
     }
 
     @Transactional
@@ -97,21 +98,23 @@ public class DispenseWorkflowService {
             operation.markJammed(request.retryCount() + 1, voucherCode, alert.getId());
             dispenseOperationRepository.save(operation);
             return new DispenseFailureResult(
-                    jamNotification(operation, slot), AlertResponse.from(alert));
+                    jamNotification(operation, slot, request), AlertResponse.from(alert));
         }
 
         Alert alert = alertRepository.findById(operation.getAlertId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Dispense operation is JAMMED but its motor-jam alert is missing"));
-        return new DispenseFailureResult(jamNotification(operation, slot), AlertResponse.from(alert));
+        return new DispenseFailureResult(jamNotification(operation, slot, request), AlertResponse.from(alert));
     }
 
-    private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot) {
+    private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot,
+                                                 DispenseRequestMessage request) {
         return new DispenseNotification(
                 operation.getOrderId(), operation.getMachineId(), operation.getSlotId(),
                 DispenseStatus.JAMMED.name(),
                 "Motor bị kẹt sau 3 lần thử; khay cần bảo trì.",
-                operation.getRefundVoucherCode(), operation.getRefundPercent());
+                operation.getRefundVoucherCode(), operation.getRefundPercent(), request.eventId(),
+                request.lineItemId(), request.quantity());
     }
 
     private MachineSlot findSlot(long machineId, String slotId) {

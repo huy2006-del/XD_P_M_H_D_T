@@ -10,10 +10,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
 class DispenseResultListenerTest {
@@ -35,6 +32,17 @@ class DispenseResultListenerTest {
         listener.onDispenseResult(event);
 
         verify(inventoryService).dispenseFIFO(3L, 1);
+    }
+
+    @Test
+    void completedOrderDeductsReportedQuantity() {
+        DispenseResultEvent quantityEvent = new DispenseResultEvent(
+                "ORD-2", 1L, 3L, "DISPENSED", null, null, "event-2", 44L, 3);
+        when(orderService.applyDispenseResult(quantityEvent)).thenReturn(true);
+
+        listener.onDispenseResult(quantityEvent);
+
+        verify(inventoryService).dispenseFIFO(3L, 3);
     }
 
     @Test
