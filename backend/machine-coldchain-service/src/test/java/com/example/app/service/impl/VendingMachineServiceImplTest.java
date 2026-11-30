@@ -43,7 +43,7 @@ class VendingMachineServiceImplTest {
         service = new VendingMachineServiceImpl(machineRepository, locationRepository, temperatureLogRepository,
                 auditLogClient, telemetryService, machineStatusPublisher);
         machine = new VendingMachine("FV-TEST-1", "Test machine", "Model",
-                new Location("Test", "Address", "City", null, null), 1L);
+                new Location("Test", "Address", "City", null, null), "1");
         ReflectionTestUtils.setField(machine, "id", 1L);
         machine.changeStatus(MachineStatus.OUT_OF_ORDER);
         when(machineRepository.findById(1L)).thenReturn(Optional.of(machine));

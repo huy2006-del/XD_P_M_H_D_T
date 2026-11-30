@@ -13,12 +13,14 @@ public class UserResponse {
     String firstName;
     String lastName;
     String email;
+    String role;
 
-    public UserResponse(String id, String username, String firstName, String lastName, String email) {
+    public UserResponse(String id, String username, String firstName, String lastName, String email, String role) {
         this.id = id;
         this.username = username;
         this.firstName = firstName;
         this.lastName = lastName;
         this.email = email;
+        this.role = role;
     }
 }

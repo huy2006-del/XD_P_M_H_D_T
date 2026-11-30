@@ -46,7 +46,11 @@ function resolveTelemetryFreshness(lastIso, status, isTelemetryLoading) {
 
 // [FE3] Chuẩn hóa & lọc danh sách tài khoản có vai trò OPERATOR từ Backend
 function extractOperatorsFromResponse(rawData) {
-  const list = Array.isArray(rawData) ? rawData : rawData?.content ?? [];
+  const list =
+    rawData?.result ??
+    rawData?.content ??
+    rawData?.data ??
+    (Array.isArray(rawData) ? rawData : []);
   return list.filter((user) => {
     if (user?.role) {
       return String(user.role).toUpperCase().includes('OPERATOR');
@@ -386,7 +390,7 @@ export default function FleetDashboard() {
   const handleSave = async (e) => {
     e.preventDefault();
     const locationId = Number(formData.locationId);
-    const operatorId = Number(formData.operatorId);
+    const operatorId = String(formData.operatorId).trim();
     const minThreshold =
       formData.tempMinThreshold === '' ? null : Number(formData.tempMinThreshold);
     const maxThreshold =
@@ -400,7 +404,7 @@ export default function FleetDashboard() {
       setSaveError('Vui lòng chọn vị trí hợp lệ cho máy.');
       return;
     }
-    if (!Number.isInteger(operatorId) || operatorId <= 0) {
+    if (!operatorId) {
       setSaveError('Vui lòng chọn nhân viên vận hành (Operator) hợp lệ.');
       return;
     }

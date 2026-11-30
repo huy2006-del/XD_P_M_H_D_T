@@ -42,7 +42,7 @@ public class DataSeeder implements CommandLineRunner {
                         "FreshVend Landmark 81",
                         "FV-PRO-2026",
                         savedLocation,
-                        1L,
+                        "1",
                         new BigDecimal("2.00"),
                         new BigDecimal("8.00")
                 );

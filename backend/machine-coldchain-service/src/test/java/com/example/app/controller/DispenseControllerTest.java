@@ -55,7 +55,7 @@ class DispenseControllerTest {
 
     private VendingMachine machine(MachineStatus status) {
         VendingMachine machine = new VendingMachine("FV-TEST-7", "Test", "Model",
-                new Location("Site", "Address", "City", null, null), 1L);
+                new Location("Site", "Address", "City", null, null), "1");
         machine.changeStatus(status);
         return machine;
     }

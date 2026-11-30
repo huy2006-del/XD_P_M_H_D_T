@@ -42,9 +42,9 @@ export function OperatorMachinesPage() {
   }, [fetchMachines]);
 
   const assignedMachines = useMemo(() => {
-    const operatorId = Number(user?.id);
-    if (!Number.isSafeInteger(operatorId) || operatorId <= 0) return [];
-    return machines.filter((machine) => machine.operator?.id === operatorId);
+    const operatorId = user?.id ? String(user.id) : '';
+    if (!operatorId) return [];
+    return machines.filter((machine) => String(machine.operator?.id) === operatorId);
   }, [machines, user?.id]);
 
   return (

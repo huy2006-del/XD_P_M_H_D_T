@@ -44,7 +44,7 @@ export interface RestockSession {
   id: number;
   sessionCode: string;
   machineId: number;
-  operatorId: number;
+  operatorId: string;
   status: "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
   startedAt: string;
   completedAt?: string;

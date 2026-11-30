@@ -12,7 +12,7 @@ public record MachineRequest(
         @NotBlank @Size(max = 150) String name,
         @Size(max = 100) String model,
         @NotNull Long locationId,
-        @NotNull Long operatorId,
+        @NotNull @Size(max = 36) String operatorId,
         @DecimalMin("-50.0") @DecimalMax("50.0") BigDecimal tempMinThreshold,
         @DecimalMin("-50.0") @DecimalMax("50.0") BigDecimal tempMaxThreshold
 ) {
