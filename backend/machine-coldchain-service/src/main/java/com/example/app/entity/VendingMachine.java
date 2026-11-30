@@ -47,8 +47,8 @@ public class VendingMachine {
     @Column(nullable = false, length = 20)
     private MachineStatus status = MachineStatus.ONLINE;
 
-    @Column(name = "operator_id", nullable = false)
-    private Long operatorId;
+    @Column(name = "operator_id", nullable = false, length = 36)
+    private String operatorId;
 
     @Column(name = "last_ping_at")
     private LocalDateTime lastPingAt;
@@ -62,7 +62,7 @@ public class VendingMachine {
     protected VendingMachine() {
     }
 
-    public VendingMachine(String serialNumber, String name, String model, Location location, Long operatorId) {
+    public VendingMachine(String serialNumber, String name, String model, Location location, String operatorId) {
         this(serialNumber, name, model, location, operatorId,
                 new BigDecimal("2.00"), new BigDecimal("8.00"));
     }
@@ -72,7 +72,7 @@ public class VendingMachine {
             String name,
             String model,
             Location location,
-            Long operatorId,
+            String operatorId,
             BigDecimal tempMinThreshold,
             BigDecimal tempMaxThreshold
     ) {
@@ -109,7 +109,7 @@ public class VendingMachine {
         return status;
     }
 
-    public Long getOperatorId() {
+    public String getOperatorId() {
         return operatorId;
     }
 
@@ -125,7 +125,7 @@ public class VendingMachine {
         return tempMaxThreshold;
     }
 
-    public void update(String serialNumber, String name, String model, Location location, Long operatorId,
+    public void update(String serialNumber, String name, String model, Location location, String operatorId,
                        BigDecimal tempMinThreshold, BigDecimal tempMaxThreshold) {
         this.serialNumber = serialNumber;
         this.name = name;
