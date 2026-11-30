@@ -15,6 +15,8 @@ import org.springframework.messaging.simp.SimpMessagingTemplate;
 import com.example.app.exception.MotorJammedException;
 import org.springframework.amqp.AmqpException;
 
+import java.util.Optional;
+
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
@@ -54,7 +56,7 @@ class DispenseConsumerTest {
     @Test
     void retriesJamAndAcknowledgesOriginalAfterRetryIsPublished() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-1", "12", "A1", true);
-        when(dispenseWorkflowService.isCompleted("ORD-1")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 71L));
 
@@ -69,7 +71,7 @@ class DispenseConsumerTest {
     @Test
     void deadLettersAfterThirdFailedAttempt() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-2", "12", "A1", true, 2);
-        when(dispenseWorkflowService.isCompleted("ORD-2")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 72L));
 
@@ -82,7 +84,7 @@ class DispenseConsumerTest {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-3", "12", "A1", false);
         DispenseNotification notification = new DispenseNotification(
                 "ORD-3", 12L, 3L, "DISPENSED", "Nhả hàng thành công, mời nhận trái cây.", null, null);
-        when(dispenseWorkflowService.isCompleted("ORD-3")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
         when(dispenseWorkflowService.recordDispensed(request)).thenReturn(notification);
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 73L));
@@ -95,7 +97,7 @@ class DispenseConsumerTest {
     @Test
     void faultyMachineOrSlotIsTreatedAsMotorJamAndRetried() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-5", "12", "A1", false);
-        when(dispenseWorkflowService.isCompleted("ORD-5")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
         doThrow(new MotorJammedException("Máy đang OUT_OF_ORDER"))
                 .when(dispenseWorkflowService).assertMotorOperational(request);
 
@@ -112,18 +114,22 @@ class DispenseConsumerTest {
     @Test
     void duplicateOrderIsAcknowledgedWithoutActuatingAgain() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-4", "12", "A1", false);
-        when(dispenseWorkflowService.isCompleted("ORD-4")).thenReturn(true);
+        DispenseNotification notification = new DispenseNotification(
+                "ORD-4", 12L, 3L, "DISPENSED", "Nhả hàng thành công, mời nhận trái cây.", null, null);
+        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.of(notification));
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 74L));
 
+        verify(dispenseResultPublisher).publish(notification);
+        verify(messagingTemplate).convertAndSend("/topic/dispense/12", notification);
         verify(channel).basicAck(74L, false);
-        verifyNoInteractions(rabbitTemplate, messagingTemplate);
+        verifyNoInteractions(rabbitTemplate);
     }
 
     @Test
     void retryPublishFailureNacksOriginalForRequeue() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-6", "12", "A1", true);
-        when(dispenseWorkflowService.isCompleted("ORD-6")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
         doThrow(new AmqpException("publish failed")).when(rabbitTemplate).convertAndSend(
                 eq(RabbitMQConfig.DIRECT_EXCHANGE),
                 eq(RabbitMQConfig.DISPENSE_ROUTING_KEY),
