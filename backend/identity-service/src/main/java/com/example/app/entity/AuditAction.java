@@ -8,5 +8,10 @@ public enum AuditAction {
     ALERT_RESOLVED,      // Operator giải quyết cảnh báo nhiệt độ
     THRESHOLD_UPDATED,   // Admin cập nhật dải nhiệt độ an toàn
     ALERT_ACKNOWLEDGED,
-    MACHINE_RECOVERED
+    MACHINE_RECOVERED,
+    CREATE,
+    UPDATE,
+    DELETE,
+    DISPENSE,
+    RESTOCK
 }
