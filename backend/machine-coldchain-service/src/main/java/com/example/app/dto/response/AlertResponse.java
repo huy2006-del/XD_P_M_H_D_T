@@ -18,16 +18,22 @@ public record AlertResponse(
         String type,
         LocalDateTime acknowledgedAt,
         String acknowledgedBy,
-        String acknowledgeNote
+        String acknowledgeNote,
+        Long simulatedAtEpochMs,
+        Long publishedAtEpochMs
 ) {
     public AlertResponse(Long id, Long machineId, String alertType, String severity, String message,
                          String status, LocalDateTime createdAt, LocalDateTime resolvedAt,
                          String resolvedBy, String resolutionNote) {
         this(id, machineId, alertType, severity, message, status, createdAt, resolvedAt,
-                resolvedBy, resolutionNote, alertType, null, null, null);
+                resolvedBy, resolutionNote, alertType, null, null, null, null, null);
     }
 
     public static AlertResponse from(Alert alert) {
+        return from(alert, null, null);
+    }
+
+    public static AlertResponse from(Alert alert, Long simulatedAtEpochMs, Long publishedAtEpochMs) {
         return new AlertResponse(
                 alert.getId(),
                 alert.getMachineId(),
@@ -42,7 +48,15 @@ public record AlertResponse(
                 alert.getAlertType().name(),
                 alert.getAcknowledgedAt(),
                 alert.getAcknowledgedBy(),
-                alert.getAcknowledgeNote()
+                alert.getAcknowledgeNote(),
+                simulatedAtEpochMs,
+                publishedAtEpochMs
         );
+    }
+
+    public AlertResponse withTimestamps(Long simulatedAt, Long publishedAt) {
+        return new AlertResponse(id, machineId, alertType, severity, message, status, createdAt, resolvedAt,
+                resolvedBy, resolutionNote, type, acknowledgedAt, acknowledgedBy, acknowledgeNote,
+                simulatedAt, publishedAt);
     }
 }

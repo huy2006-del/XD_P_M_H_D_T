@@ -31,6 +31,8 @@ export interface AlertItem {
   resolvedAt?: string | null;
   resolvedBy?: string | null;
   resolutionNote?: string | null;
+  simulatedAtEpochMs?: number | null;
+  publishedAtEpochMs?: number | null;
 }
 
 export interface AlertQueryParams {

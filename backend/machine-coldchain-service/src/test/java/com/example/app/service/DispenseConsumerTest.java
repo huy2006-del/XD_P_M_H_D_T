@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -18,6 +19,8 @@ import org.springframework.amqp.AmqpException;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
@@ -60,18 +63,21 @@ class DispenseConsumerTest {
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 71L));
 
+        ArgumentCaptor<DispenseRequestMessage> retryCaptor = ArgumentCaptor.forClass(DispenseRequestMessage.class);
         verify(rabbitTemplate).convertAndSend(
                 eq(RabbitMQConfig.DIRECT_EXCHANGE),
                 eq(RabbitMQConfig.DISPENSE_ROUTING_KEY),
-                eq(request.withRetryCount(1)));
+                retryCaptor.capture());
+        assertEquals(1, retryCaptor.getValue().retryCount());
+        assertNotNull(retryCaptor.getValue().simulatedAtEpochMs());
         verify(channel).basicAck(71L, false);
         verifyNoInteractions(messagingTemplate);
     }
 
     @Test
-    void deadLettersAfterThirdFailedAttempt() throws Exception {
-        DispenseRequestMessage request = new DispenseRequestMessage("ORD-2", "12", "A1", true, 2);
-        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
+    void deadLettersAfterThreeRetries() throws Exception {
+        DispenseRequestMessage request = new DispenseRequestMessage("ORD-2", "12", "A1", true, 3);
+        when(dispenseWorkflowService.isCompleted("ORD-2")).thenReturn(false);
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 72L));
 
@@ -84,13 +90,18 @@ class DispenseConsumerTest {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-3", "12", "A1", false);
         DispenseNotification notification = new DispenseNotification(
                 "ORD-3", 12L, 3L, "DISPENSED", "Nhả hàng thành công, mời nhận trái cây.", null, null);
-        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
-        when(dispenseWorkflowService.recordDispensed(request)).thenReturn(notification);
+        when(dispenseWorkflowService.isCompleted("ORD-3")).thenReturn(false);
+        when(dispenseWorkflowService.recordDispensed(any(DispenseRequestMessage.class))).thenReturn(notification);
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 73L));
 
-        verify(messagingTemplate).convertAndSend("/topic/dispense/12", notification);
-        verify(dispenseResultPublisher).publish(notification);
+        ArgumentCaptor<DispenseNotification> notificationCaptor = ArgumentCaptor.forClass(DispenseNotification.class);
+        verify(messagingTemplate).convertAndSend(eq("/topic/dispense/12"), notificationCaptor.capture());
+        DispenseNotification publishedNotification = notificationCaptor.getValue();
+        assertEquals("DISPENSED", publishedNotification.status());
+        assertNotNull(publishedNotification.simulatedAtEpochMs());
+        assertNotNull(publishedNotification.publishedAtEpochMs());
+        verify(dispenseResultPublisher).publish(publishedNotification);
         verify(channel).basicAck(73L, false);
     }
 
@@ -99,14 +110,17 @@ class DispenseConsumerTest {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-5", "12", "A1", false);
         when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
         doThrow(new MotorJammedException("Máy đang OUT_OF_ORDER"))
-                .when(dispenseWorkflowService).assertMotorOperational(request);
+                .when(dispenseWorkflowService).assertMotorOperational(any(DispenseRequestMessage.class));
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 75L));
 
+        ArgumentCaptor<DispenseRequestMessage> retryCaptor = ArgumentCaptor.forClass(DispenseRequestMessage.class);
         verify(rabbitTemplate).convertAndSend(
                 eq(RabbitMQConfig.DIRECT_EXCHANGE),
                 eq(RabbitMQConfig.DISPENSE_ROUTING_KEY),
-                eq(request.withRetryCount(1)));
+                retryCaptor.capture());
+        assertEquals(1, retryCaptor.getValue().retryCount());
+        assertNotNull(retryCaptor.getValue().simulatedAtEpochMs());
         verify(channel).basicAck(75L, false);
         verifyNoInteractions(messagingTemplate, dispenseResultPublisher);
     }

@@ -23,7 +23,8 @@ import java.util.concurrent.ThreadLocalRandom;
 @Component
 public class DispenseConsumer {
 
-    private static final int MAX_ATTEMPTS = 3;
+    private static final int MAX_RETRIES = 3;
+    private static final int MAX_ATTEMPTS = MAX_RETRIES + 1;
     private static final long MOTOR_MIN_MILLIS = 2_000L;
     private static final long MOTOR_MAX_MILLIS = 3_000L;
 
@@ -65,6 +66,10 @@ public class DispenseConsumer {
     ) throws IOException {
 
         int attempt = request.retryCount() + 1;
+        if (request.simulatedAtEpochMs() == null) {
+            request = request.withSimulatedAtEpochMs(System.currentTimeMillis());
+        }
+
         try {
             var completed = dispenseWorkflowService.completedNotification(request);
             if (completed.isPresent()) {
@@ -103,10 +108,20 @@ public class DispenseConsumer {
             );
 
             // 5. Cập nhật trạng thái nhả hàng
-            DispenseNotification notification =
-                    dispenseWorkflowService.recordDispensed(request);
+            long publishedAtEpochMs = System.currentTimeMillis();
+            DispenseNotification notification = dispenseWorkflowService.recordDispensed(request)
+                    .withTimestamps(request.simulatedAtEpochMs(), publishedAtEpochMs);
 
-            publishCompletion(notification);
+            // 6. Gửi WebSocket về Kiosk
+            logLatency(notification.machineId(), "DISPENSE_RESULT", notification.simulatedAtEpochMs(),
+                    notification.publishedAtEpochMs());
+            messagingTemplate.convertAndSend(
+                    "/topic/dispense/" + notification.machineId(),
+                    notification
+            );
+
+            // 7. Phát kết quả nhả hàng
+            dispenseResultPublisher.publish(notification);
 
             log.info(
                     "[DISPENSED] orderId={}, slotId={}, thông báo kiosk: {}",
@@ -195,9 +210,15 @@ public class DispenseConsumer {
         return request.retryCount() + 1;
     }
 
+    private void logLatency(Long machineId, String eventType, Long simulatedAtEpochMs, Long publishedAtEpochMs) {
+        Long simulatorToPublishMs = simulatedAtEpochMs == null || publishedAtEpochMs == null
+                ? null : publishedAtEpochMs - simulatedAtEpochMs;
+        log.info("[LATENCY BE] machineId={}, eventType={}, simulatorToPublishMs={}ms, simulatedAt={}, publishedAt={}",
+                machineId, eventType, simulatorToPublishMs, simulatedAtEpochMs, publishedAtEpochMs);
+    }
+
     /**
-     * Retry tối đa 3 lần.
-     * Nếu thất bại toàn bộ, chuyển message sang DLQ.
+     * Retry tối đa 3 lần sau lần thử ban đầu; lần thử thứ tư chuyển message sang DLQ.
      */
     private void retryOrDeadLetter(
             DispenseRequestMessage request,
