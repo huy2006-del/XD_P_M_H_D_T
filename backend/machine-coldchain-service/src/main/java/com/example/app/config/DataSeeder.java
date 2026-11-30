@@ -50,16 +50,13 @@ public class DataSeeder implements CommandLineRunner {
                 log.info("✅ [DataSeeder] Đã khởi tạo máy bán hàng mẫu: {} (Serial: {})", savedMachine.getName(), savedMachine.getSerialNumber());
 
                 MachineSlot slotA1 = new MachineSlot(savedMachine, "A1", 1L, 10);
-                slotA1.updateStock(8);
 
                 MachineSlot slotA2 = new MachineSlot(savedMachine, "A2", 2L, 10);
-                slotA2.updateStock(5);
 
                 MachineSlot slotB1 = new MachineSlot(savedMachine, "B1", 3L, 10);
-                slotB1.updateStock(0);
 
                 machineSlotRepository.saveAll(List.of(slotA1, slotA2, slotB1));
-                log.info("✅ [DataSeeder] Đã khởi tạo 3 khay hàng mẫu: A1 (8 quả), A2 (5 quả), B1 (trống)");
+                log.info("✅ [DataSeeder] Đã khởi tạo 3 khay hàng mẫu chưa nạp tồn: A1, A2, B1");
             }
         }
     }

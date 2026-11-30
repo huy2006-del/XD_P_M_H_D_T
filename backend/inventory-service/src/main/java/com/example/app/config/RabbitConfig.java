@@ -14,6 +14,9 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.annotation.EnableRabbit;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitAdmin;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.retry.MessageRecoverer;
+import org.springframework.amqp.rabbit.retry.RepublishMessageRecoverer;
 import org.springframework.amqp.support.converter.DefaultJackson2JavaTypeMapper;
 import org.springframework.amqp.support.converter.Jackson2JavaTypeMapper.TypePrecedence;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
@@ -104,6 +107,17 @@ public class RabbitConfig {
     public Binding dispenseResultBinding(@Qualifier("dispenseResultQueue") Queue dispenseResultQueue,
                                          @Qualifier("orderExchange") TopicExchange orderExchange) {
         return BindingBuilder.bind(dispenseResultQueue).to(orderExchange).with(DISPENSE_RESULT_ROUTING_KEY);
+    }
+
+    @Bean
+    public Queue inventoryFailedEvents() {
+        return new Queue("inventory.events.failed", true);
+    }
+
+    @Bean
+    public MessageRecoverer inventoryMessageRecoverer(RabbitTemplate template,
+            @Qualifier("inventoryFailedEvents") Queue failedEvents) {
+        return new RepublishMessageRecoverer(template, "", failedEvents.getName());
     }
 
     @Bean

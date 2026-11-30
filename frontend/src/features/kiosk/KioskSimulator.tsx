@@ -359,9 +359,10 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   };
 
   // Backend hiện cung cấp GET /orders/{id}; polling tới khi có kết quả thanh toán và nhả hàng.
+  const pollingOrderId = currentOrder?.orderId;
   useEffect(() => {
-    if (!currentOrder || !['PENDING', 'SUCCESS', 'EXPIRED'].includes(paymentStatus)) return;
-    const orderId = currentOrder.orderId;
+    if (!pollingOrderId || !['PENDING', 'SUCCESS', 'EXPIRED'].includes(paymentStatus)) return;
+    const orderId = pollingOrderId;
 
     if (paymentStatus === 'PENDING') {
       // [FIX] Chỉ giảm bộ đếm thuần túy, không gọi setPaymentStatus bên trong updater

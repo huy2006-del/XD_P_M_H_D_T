@@ -33,6 +33,11 @@ public class OrderItem {
     @Column(name = "unit_price", nullable = false, precision = 12, scale = 2)
     private BigDecimal unitPrice;
 
+    // Null on historical orders and on lines awaiting their result.
+    @Enumerated(EnumType.STRING)
+    @Column(name = "dispense_result")
+    private DispenseStatus dispenseResult;
+
     @Column(name = "subtotal", nullable = false, precision = 12, scale = 2)
     private BigDecimal subtotal;
 }

@@ -16,7 +16,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Slf4j
 @Component
@@ -31,7 +30,7 @@ public class OrderPaidListener {
         String correlationId = event.getCorrelationId() != null && !event.getCorrelationId().isBlank()
                 ? event.getCorrelationId()
                 : "CORR-" + event.getOrderCode();
-        Order order = orderRepository.findByOrderCodeWithItems(event.getOrderCode()).orElse(null);
+        Order order = orderRepository.findByOrderCodeForUpdate(event.getOrderCode()).orElse(null);
         if (order == null) {
             log.warn("[ORDER_PAID IGNORED] correlationId={}, orderCode={}, reason=order-not-found",
                     correlationId, event.getOrderCode());
@@ -52,7 +51,7 @@ public class OrderPaidListener {
         orderRepository.save(order);
 
         for (OrderItem item : order.getItems()) {
-            String lineEventId = UUID.randomUUID().toString();
+            String lineEventId = order.getOrderCode() + "#" + item.getId();
             Integer quantity = item.getQuantity() == null ? 1 : item.getQuantity();
             String slotId = String.valueOf(item.getSlotNumber());
             DispenseCommandMessage command = DispenseCommandMessage.builder()
@@ -66,7 +65,7 @@ public class OrderPaidListener {
                     .lineItemId(item.getId())
                     .quantity(quantity)
                     .status("DISPENSING")
-                    .simulateJam(false)
+                    .simulateJam(event.isSimulateJam())
                     .correlationId(correlationId)
                     .build();
             rabbitTemplate.convertAndSend(RabbitConfig.DIRECT_EXCHANGE_NAME,

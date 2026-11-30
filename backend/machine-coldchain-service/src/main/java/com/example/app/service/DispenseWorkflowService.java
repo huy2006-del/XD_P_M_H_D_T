@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -34,13 +35,9 @@ public class DispenseWorkflowService {
     private final AlertRepository alertRepository;
 
     @Transactional(readOnly = true)
-    public boolean isCompleted(String orderId) {
-        return dispenseOperationRepository.existsById(orderId);
-    }
-
-    @Transactional(readOnly = true)
-    public boolean isCompleted(DispenseRequestMessage request) {
-        return dispenseOperationRepository.existsById(operationKey(request));
+    public Optional<DispenseNotification> completedNotification(DispenseRequestMessage request) {
+        return dispenseOperationRepository.findById(operationKey(request))
+                .map(operation -> notification(operation, request));
     }
 
     public String operationKey(DispenseRequestMessage request) {
@@ -123,8 +120,10 @@ public class DispenseWorkflowService {
                 AlertResponse.from(alert, request.simulatedAtEpochMs(), null));
     }
 
-    private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot,
-                                                 DispenseRequestMessage request) {
+    private DispenseNotification notification(DispenseOperation operation, DispenseRequestMessage request) {
+        String message = operation.getStatus() == DispenseStatus.JAMMED
+                ? "Motor bị kẹt sau 3 lần thử; khay cần bảo trì."
+                : "Nhả hàng thành công, mời nhận trái cây.";
         return new DispenseNotification(
                 request.orderId(), operation.getMachineId(), operation.getSlotId(),
                 DispenseStatus.JAMMED.name(),

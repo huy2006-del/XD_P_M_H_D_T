@@ -11,6 +11,7 @@ import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
@@ -41,6 +42,7 @@ public class DispenseConsumer {
                 new RetryPublishFailureSimulator());
     }
 
+    @Autowired
     public DispenseConsumer(RabbitTemplate rabbitTemplate,
                             SimpMessagingTemplate messagingTemplate,
                             DispenseWorkflowService dispenseWorkflowService,
@@ -63,34 +65,20 @@ public class DispenseConsumer {
             @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag
     ) throws IOException {
 
-        // 1. Kiểm tra đơn hàng đã xử lý trước đó
-        boolean completed = request.lineItemId() == null
-                ? dispenseWorkflowService.isCompleted(request.orderId())
-                : dispenseWorkflowService.isCompleted(request);
-        if (completed) {
-
-            log.info(
-                    "[DUPLICATE DISPENSE IGNORED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}",
-                    request.correlationId(), request.orderId(), request.lineItemId(), attempt(request), deliveryTag
-            );
-
-            channel.basicAck(deliveryTag, false);
-
-            log.info(
-                    "[ACK SENT] Duplicate ignored | orderId={}, deliveryTag={}",
-                    request.orderId(),
-                    deliveryTag
-            );
-
-            return;
-        }
-
         int attempt = request.retryCount() + 1;
         if (request.simulatedAtEpochMs() == null) {
             request = request.withSimulatedAtEpochMs(System.currentTimeMillis());
         }
 
         try {
+            var completed = dispenseWorkflowService.completedNotification(request);
+            if (completed.isPresent()) {
+                publishCompletion(completed.get());
+                channel.basicAck(deliveryTag, false);
+                log.info("[DISPENSE RESULT REPUBLISHED] orderId={}, lineItemId={}",
+                        request.orderId(), request.lineItemId());
+                return;
+            }
 
             // 2. Giả lập động cơ nhả hàng
             log.info(
@@ -187,6 +175,10 @@ public class DispenseConsumer {
                     request.correlationId(), request.orderId(), request.lineItemId(), attempt(request),
                     deliveryTag
             );
+        } catch (AmqpException exception) {
+            log.error("[DISPENSE RESULT PUBLISH FAILED] orderId={}, lineItemId={}, requeue=true",
+                    request.orderId(), request.lineItemId(), exception);
+            channel.basicNack(deliveryTag, false, true);
         } catch (RuntimeException exception) {
             log.error("[DISPENSE PROCESSING FAILED] correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, pushing-to-DLQ",
                     request.correlationId(), request.orderId(), request.lineItemId(), attempt(request), deliveryTag, exception);
@@ -194,6 +186,11 @@ public class DispenseConsumer {
             log.warn("[NACK SENT] DEAD LETTER | correlationId={}, orderId={}, lineItemId={}, attempt={}, deliveryTag={}, requeue=false",
                     request.correlationId(), request.orderId(), request.lineItemId(), attempt(request), deliveryTag);
         }
+    }
+
+    private void publishCompletion(DispenseNotification notification) {
+        dispenseResultPublisher.publish(notification);
+        messagingTemplate.convertAndSend("/topic/dispense/" + notification.machineId(), notification);
     }
 
     /**

@@ -22,6 +22,7 @@ interface SlotResponse {
   productName: string | null;
   productPrice: number | string | null;
   productImageUrl: string | null;
+  productActive?: boolean;
 }
 interface BackendOrder {
   id: number;
@@ -86,12 +87,12 @@ export interface MachineSummaryDTO {
 
 export const kioskService = {
   async getMachines(): Promise<MachineSummaryDTO[]> {
-    const { data } = await publicAxios.get<MachineSummaryDTO[]>('/api/v1/machines');
+    const { data } = await publicAxios.get<MachineSummaryDTO[]>('/api/v1/machines/kiosk');
     return Array.isArray(data) ? data : [];
   },
 
   async getMachineStatus(machineId: number): Promise<MachineStatusDTO> {
-    const { data } = await publicAxios.get<MachineResponse>(`/api/v1/machines/${machineId}`);
+    const { data } = await publicAxios.get<MachineResponse>(`/api/v1/machines/kiosk/${machineId}`);
     return {
       machineId: data.id,
       // [FIX] Chuẩn hóa trạng thái máy và ép kiểu nhiệt độ an toàn
@@ -102,15 +103,23 @@ export const kioskService = {
 
   async getMachineSlots(machineId: number): Promise<MachineSlotDTO[]> {
     const { data } = await publicAxios.get<SlotResponse[]>(`/api/v1/machines/${machineId}/slots`);
-    return (Array.isArray(data) ? data : []).map((slot) => {
+    return Promise.all((Array.isArray(data) ? data : []).map(async (slot) => {
       const price = toSafeNumber(slot.productPrice, 0);
-      const currentStock = Math.max(0, toSafeNumber(slot.currentStock, 0));
+      const physicalStock = Math.max(0, toSafeNumber(slot.currentStock, 0));
       const backendSlotStatus = normalizeStatus(slot.status);
       // [FIX] Kết hợp tồn kho, mã sản phẩm và trạng thái vật lý của khay từ backend
-      const isAvailable =
-        currentStock > 0 &&
-        slot.productId != null &&
-        !UNAVAILABLE_SLOT_STATUSES.has(backendSlotStatus);
+      let currentStock = 0;
+      if (physicalStock > 0 && price > 0 && slot.productId != null && slot.productActive !== false
+          && !UNAVAILABLE_SLOT_STATUSES.has(backendSlotStatus)) {
+        try {
+          const { data: inventory } = await publicAxios.get<{ sellableQuantity: number }>(
+            `/api/v1/slots/${slot.slotId}/inventory?view=summary`
+          );
+          currentStock = Math.min(physicalStock, Math.max(0, toSafeNumber(inventory.sellableQuantity, 0)));
+        } catch (error) {
+          console.warn('Không tải được tồn kho của khay', slot.slotId, error);
+        }
+      }
 
       return {
         slotId: slot.slotId,
@@ -122,9 +131,9 @@ export const kioskService = {
         capacity: toSafeNumber(slot.capacity, 0),
         currentStock,
         productImageUrl: resolveAssetUrl(slot.productImageUrl),
-        status: isAvailable ? 'AVAILABLE' : 'OUT_OF_STOCK',
+        status: currentStock > 0 ? 'AVAILABLE' : 'OUT_OF_STOCK',
       };
-    });
+    }));
   },
 
   async createOrder(payload: CreateOrderRequest): Promise<OrderResponse> {

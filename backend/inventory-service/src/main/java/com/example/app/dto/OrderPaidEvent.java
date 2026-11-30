@@ -19,4 +19,5 @@ public class OrderPaidEvent {
     private LocalDateTime paidAt;
     private String eventId;
     private String correlationId;
+    private boolean simulateJam;
 }

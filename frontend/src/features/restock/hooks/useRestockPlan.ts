@@ -1,32 +1,26 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import axios from 'axios';
 import axiosInstance from '../../../shared/api/axiosInstance';
+import { useAuthStore } from '../../auth/authStore';
 import type { AddItemRequest, MachineSlot, FruitBatch, RestockItem } from '../types';
 
-const DRAFT_KEY_PREFIX = 'fv_restock_draft_';
-
-function readDraft(machineId?: number): RestockItem[] {
-  if (!machineId) return [];
-  try {
-    const raw = sessionStorage.getItem(`${DRAFT_KEY_PREFIX}${machineId}`);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+interface Draft {
+  sessionId: number | null;
+  createRequestId?: string;
+  uncertainItemId?: string;
+  items: RestockItem[];
 }
 
-function writeDraft(machineId: number | undefined, items: RestockItem[]) {
-  if (!machineId) return;
+const emptyDraft: Draft = { sessionId: null, items: [] };
+const sessionsUrl = '/api/v1/restock-sessions';
+
+function readDraft(key: string | null): Draft {
+  if (!key) return emptyDraft;
   try {
-    if (items.length === 0) {
-      sessionStorage.removeItem(`${DRAFT_KEY_PREFIX}${machineId}`);
-    } else {
-      sessionStorage.setItem(`${DRAFT_KEY_PREFIX}${machineId}`, JSON.stringify(items));
-    }
+    const stored = sessionStorage.getItem(key);
+    return stored ? JSON.parse(stored) : emptyDraft;
   } catch {
-    // Bỏ qua lỗi quota sessionStorage
+    return emptyDraft;
   }
 }
 
@@ -34,69 +28,68 @@ function getErrorMessage(error: unknown): string {
   if (axios.isAxiosError<{ message?: string }>(error)) {
     return error.response?.data?.message ?? error.message;
   }
-  return error instanceof Error ? error.message : 'Đã xảy ra lỗi không xác định khi nạp hàng.';
+  return error instanceof Error ? error.message : 'Đã xảy ra lỗi khi nạp hàng.';
 }
 
 export function useRestockPlan(machineId?: number) {
-  const [items, setItems] = useState<RestockItem[]>(() => readDraft(machineId));
+  const userId = useAuthStore((state) => state.userProfile?.id);
+  const key = machineId && userId ? ['fv_restock_draft', userId, machineId].join('_') : null;
+  const [state, setState] = useState(() => ({ key, draft: readDraft(key) }));
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const submitLock = useRef(false);
 
-  useEffect(() => {
-    setItems(readDraft(machineId));
-  }, [machineId]);
-
-  useEffect(() => {
-    writeDraft(machineId, items);
-  }, [machineId, items]);
-
-  function resetPlan() {
-    setItems([]);
+  if (state.key !== key) {
+    setState({ key, draft: readDraft(key) });
     setError(null);
-    writeDraft(machineId, []);
+  }
+  const { items, sessionId } = state.draft;
+
+  function saveDraft(draft: Draft) {
+    setState({ key, draft });
+    if (key) {
+      try {
+        sessionStorage.setItem(key, JSON.stringify(draft));
+      } catch {
+        // Keep the draft in memory if browser storage is unavailable.
+      }
+    }
   }
 
   function addItem(data: AddItemRequest, slot: MachineSlot, batch: FruitBatch) {
     setError(null);
-    setItems((currentItems) => {
-      const existingItem = currentItems.find(
-        (item) => item.slotId === data.slotId && item.batchId === data.batchId
-      );
-
-      if (existingItem) {
-        return currentItems.map((item) =>
-          item === existingItem
-            ? {
-                ...item,
-                quantityAdded: item.quantityAdded + data.quantityAdded,
-              }
-            : item
-        );
+    const existing = items.find((item) => item.slotId === data.slotId && item.batchId === data.batchId);
+    if (existing) {
+      if (existing.requestId && existing.requestId === state.draft.uncertainItemId) {
+        setError('Hãy gửi lại yêu cầu đang chờ xác nhận trước khi sửa số lượng mục này.');
+        return;
       }
-
-      return [
-        ...currentItems,
-        {
-          ...data,
-          slotCode: slot.slotCode,
-          productName: slot.productName ?? batch.productName,
-          batchCode: batch.batchCode,
-        },
-      ];
-    });
+      saveDraft({ ...state.draft, sessionId, items: items.map((item) => item === existing
+        ? { ...item, quantityAdded: item.quantityAdded + data.quantityAdded }
+        : item) });
+      return;
+    }
+    saveDraft({ ...state.draft, sessionId, items: [...items, {
+      ...data,
+      requestId: crypto.randomUUID(),
+      slotCode: slot.slotCode,
+      productName: slot.productName ?? batch.productName,
+      batchCode: batch.batchCode,
+    }] });
   }
 
   function removeItem(slotId: number, batchId: number) {
-    setItems((currentItems) =>
-      currentItems.filter((i) => !(i.slotId === slotId && i.batchId === batchId))
-    );
+    const item = items.find((entry) => entry.slotId === slotId && entry.batchId === batchId);
+    if (item?.requestId && item.requestId === state.draft.uncertainItemId) {
+      setError('Hãy gửi lại yêu cầu đang chờ xác nhận trước khi xóa mục này.');
+      return;
+    }
+    saveDraft({ ...state.draft, sessionId, items: items.filter((item) => item.slotId !== slotId || item.batchId !== batchId) });
   }
 
   async function completePlan(): Promise<boolean> {
-    if (submitLock.current || isSubmitting) return false;
-
-    if (items.length === 0) {
+    if (submitLock.current) return false;
+    if (!machineId || (items.length === 0 && sessionId === null)) {
       setError('Cần ít nhất một lô hàng trong danh sách trước khi xác nhận nạp.');
       return false;
     }
@@ -105,42 +98,41 @@ export function useRestockPlan(machineId?: number) {
     setIsSubmitting(true);
     setError(null);
 
-    let loadedCount = 0;
-    const totalToLoad = items.length;
-
     try {
-      for (let index = 0; index < items.length; index += 1) {
-        const item = items[index];
+      const requestId = state.draft.createRequestId ?? crypto.randomUUID();
+      saveDraft({ ...state.draft, sessionId, createRequestId: requestId, items });
+      const id = sessionId ?? (await axiosInstance.post<{ id: number }>(
+        sessionsUrl, { machineId, requestId }
+      )).data.id;
+      saveDraft({ ...state.draft, sessionId: id, items });
+      const sessionUrl = sessionsUrl + '/' + id;
+      for (const [index, item] of items.entries()) {
+        const pendingItems = items.slice(index);
+        saveDraft({ sessionId: id, items: pendingItems, uncertainItemId: item.requestId });
         try {
-          await axiosInstance.post(`/api/v1/slots/${item.slotId}/batches`, {
+          await axiosInstance.post(sessionUrl + '/items', {
+            slotId: item.slotId,
             batchId: item.batchId,
-            quantity: item.quantityAdded,
+            quantityAdded: item.quantityAdded,
+            requestId: item.requestId,
           });
-          loadedCount += 1;
         } catch (requestError: unknown) {
-          const detail = getErrorMessage(requestError);
-          const progressMsg =
-            loadedCount > 0
-              ? `Đã nạp thành công ${loadedCount}/${totalToLoad} mục trước đó. `
-              : '';
+          const status = axios.isAxiosError(requestError) ? requestError.response?.status : undefined;
+          if (status === 400 || status === 404 || status === 409) {
+            saveDraft({ sessionId: id, items: pendingItems });
+          }
           throw new Error(
-            `${progressMsg}Lỗi tại khay ${item.slotCode} (lô ${item.batchCode}): ${detail}`,
+            'Khay ' + item.slotCode + ' (lô ' + item.batchCode + '): ' + getErrorMessage(requestError),
             { cause: requestError }
           );
         }
+        saveDraft({ sessionId: id, items: items.slice(index + 1) });
       }
-
-      // Xóa các item đã hoàn thành
-      setItems([]);
+      await axiosInstance.post(sessionUrl + '/complete');
+      saveDraft(emptyDraft);
       return true;
     } catch (requestError: unknown) {
-      // Endpoint nạp từng khay riêng lẻ: giữ lại đúng phần chưa gửi để retry
-      // không nạp lần hai những mục đã được backend áp dụng.
-      if (loadedCount > 0) {
-        setItems((current) => current.slice(loadedCount));
-      }
-      const message = getErrorMessage(requestError);
-      setError(message);
+      setError(getErrorMessage(requestError));
       return false;
     } finally {
       submitLock.current = false;
@@ -148,5 +140,5 @@ export function useRestockPlan(machineId?: number) {
     }
   }
 
-  return { items, isSubmitting, error, addItem, removeItem, completePlan, resetPlan };
+  return { items, isSubmitting, error, addItem, removeItem, completePlan, hasPendingSession: sessionId !== null };
 }

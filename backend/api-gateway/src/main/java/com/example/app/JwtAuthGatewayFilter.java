@@ -105,7 +105,9 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
                 path.startsWith("/api/v1/products") ||
                 path.startsWith("/uploads/products") ||
                 path.matches("/api/v1/machines/[^/]+/slots") ||
-                path.matches("/api/v1/slots/[^/]+/inventory") ||
+                path.matches("/api/v1/machines/kiosk(/[0-9]+)?") ||
+                path.matches("/api/v1/slots/[0-9]+/inventory") ||
+                path.matches("/api/v1/orders/code/[^/]+") ||
                 path.matches("/api/v1/orders/[^/]+")
         )) {
             return true;
@@ -126,7 +128,7 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
         // Các nhóm API cấm tuyệt đối OPERATOR truy cập dưới mọi method
         if (path.startsWith("/api/v1/users") ||
             path.startsWith("/api/v1/analytics") ||
-            path.startsWith("/api/v1/reports") ||
+            (path.startsWith("/api/v1/reports") && !path.equals("/api/v1/reports/spoilage")) ||
             path.startsWith("/api/v1/simulator")) {
             return true;
         }
@@ -147,6 +149,9 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
         }
         if (path.startsWith("/api/v1/machines") && method != HttpMethod.GET) {
             return true;
+        }
+        if (method == HttpMethod.POST && path.matches("/api/v1/slots/[0-9]+/batches")) {
+            return false;
         }
         if (path.startsWith("/api/v1/slots") && method != HttpMethod.GET) {
             return true;

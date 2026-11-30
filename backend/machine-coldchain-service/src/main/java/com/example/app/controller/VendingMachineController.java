@@ -41,6 +41,24 @@ public class VendingMachineController {
         return machineService.getById(id);
     }
 
+    @GetMapping("/kiosk")
+    public List<KioskMachine> getKioskMachines() {
+        return machineService.getAll(null, null).stream().map(KioskMachine::from).toList();
+    }
+
+    @GetMapping("/kiosk/{id}")
+    public KioskMachine getKioskMachine(@PathVariable Long id) {
+        return KioskMachine.from(machineService.getById(id));
+    }
+
+    public record KioskMachine(Long id, String name, String serialNumber, String status,
+                               String locationName, Double currentTemp) {
+        static KioskMachine from(MachineResponse machine) {
+            return new KioskMachine(machine.id(), machine.name(), machine.serialNumber(),
+                    machine.status(), machine.locationName(), machine.currentTemp());
+        }
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public MachineResponse create(@Valid @RequestBody MachineRequest request) {

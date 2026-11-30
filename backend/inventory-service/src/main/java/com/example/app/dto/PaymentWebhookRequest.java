@@ -17,4 +17,5 @@ public class PaymentWebhookRequest {
     private String transactionNo;
     private String responseCode; // 00 hoặc SUCCESS = thành công; mã khác = thất bại mô phỏng
     private String correlationId;
+    private boolean simulateJam;
 }
