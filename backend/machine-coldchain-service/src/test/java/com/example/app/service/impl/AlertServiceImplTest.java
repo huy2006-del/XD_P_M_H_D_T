@@ -11,6 +11,7 @@ import com.example.app.entity.MachineStatus;
 import com.example.app.entity.SensorStatus;
 import com.example.app.entity.TemperatureLog;
 import com.example.app.entity.VendingMachine;
+import com.example.app.dto.response.AlertResponse;
 import com.example.app.repository.AlertRepository;
 import com.example.app.repository.VendingMachineRepository;
 import com.example.app.service.MachineStatusPublisher;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
@@ -29,6 +31,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -90,7 +93,7 @@ class AlertServiceImplTest {
         assertEquals(MachineStatus.OUT_OF_ORDER, machineStatus.get());
         verify(alertRepository, times(3)).save(any(Alert.class));
         verify(messagingTemplate, times(2)).convertAndSend(eq("/topic/alerts"), any(Object.class));
-        verify(machineStatusPublisher).publish(machine);
+        verify(machineStatusPublisher).publish(machine, null);
     }
 
     @Test
@@ -128,11 +131,15 @@ class AlertServiceImplTest {
 
     @Test
     void heartbeatTimeoutMarksMachineOfflineAndPublishesItsStatus() {
-        alertService.evaluateOffline(machine);
+        alertService.evaluateOffline(machine, 1_234L);
 
         assertEquals(AlertSeverity.CRITICAL, alerts.get(AlertType.OFFLINE).getSeverity());
         assertEquals(MachineStatus.OFFLINE, machineStatus.get());
-        verify(machineStatusPublisher).publish(machine);
+        verify(machineStatusPublisher).publish(machine, 1_234L);
+        ArgumentCaptor<AlertResponse> alertCaptor = ArgumentCaptor.forClass(AlertResponse.class);
+        verify(messagingTemplate).convertAndSend(eq("/topic/alerts"), alertCaptor.capture());
+        assertEquals(1_234L, alertCaptor.getValue().simulatedAtEpochMs());
+        assertNotNull(alertCaptor.getValue().publishedAtEpochMs());
     }
 
     @Test

@@ -11,6 +11,7 @@ interface Props {
 }
 
 const POS_CATEGORIES = ['Trái cây'];
+const MACHINE_STATUSES = new Set(['ONLINE', 'OUT_OF_ORDER', 'OFFLINE', 'MAINTENANCE', 'ERROR']);
 const FALLBACK_PRODUCT_IMAGE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23f3f4f6'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='16'%3EFreshVend%3C/text%3E%3C/svg%3E";
 
@@ -46,6 +47,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   const resetTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const paymentStatusRef = useRef(paymentStatus);
   const processedDispenseOrderRef = useRef<string | null>(null);
+  const processedInventoryEventsRef = useRef(new Set<string>());
 
   useEffect(() => {
     paymentStatusRef.current = paymentStatus;
@@ -94,31 +96,155 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
 
   useEffect(() => { fetchMachineData(); }, [fetchMachineData]);
 
-  // Lắng nghe WebSocket Telemetry & Cảnh báo để cập nhật nhiệt độ và khóa an toàn thực phẩm tức thì
-  useWebSocketSubscription<{ temperature?: number }>(`/topic/telemetry/${selectedMachineId}`, (telemetry) => {
+  const machineStatusWs = useWebSocketSubscription<{
+    id?: number;
+    machineId?: number;
+    status?: string;
+    currentTemp?: number | null;
+    temperature?: number | null;
+    simulatedAtEpochMs?: number | null;
+    publishedAtEpochMs?: number | null;
+  }>(`/topic/machines/${selectedMachineId}/status`, (payload) => {
+    if (!payload?.status) return;
+    const status = payload.status.toUpperCase();
+    if (!MACHINE_STATUSES.has(status)) return;
+
+    const receivedAt = Date.now();
+    const simulatedAtEpochMs = payload.simulatedAtEpochMs ?? null;
+    const publishedAtEpochMs = payload.publishedAtEpochMs ?? null;
+    const backendMs =
+      simulatedAtEpochMs !== null && publishedAtEpochMs !== null
+        ? publishedAtEpochMs - simulatedAtEpochMs
+        : null;
+    const totalE2eMs = simulatedAtEpochMs ? receivedAt - simulatedAtEpochMs : null;
+    console.info('[LATENCY E2E KIOSK STATUS]', {
+      machineId: payload.id ?? payload.machineId ?? selectedMachineId,
+      status,
+      simulatedAtEpochMs: payload.simulatedAtEpochMs,
+      publishedAtEpochMs: payload.publishedAtEpochMs,
+      receivedAtEpochMs: receivedAt,
+      backendMs,
+      totalE2eMs,
+      targetUnder2000ms: totalE2eMs !== null ? totalE2eMs < 2000 : true,
+    });
+
+    setMachineStatus((previous) => ({
+      machineId: payload.id ?? payload.machineId ?? selectedMachineId,
+      status,
+      temperature: Number(payload.currentTemp ?? payload.temperature ?? previous?.temperature ?? 0),
+    }));
+  });
+
+  useEffect(() => {
+    if (machineStatusWs.isConnected) return;
+    let active = true;
+    const refreshStatus = async () => {
+      try {
+        const status = await kioskService.getMachineStatus(selectedMachineId);
+        if (active) setMachineStatus(status);
+      } catch (error) {
+        console.warn('Polling dự phòng trạng thái máy thất bại:', error);
+      }
+    };
+    void refreshStatus();
+    const polling = window.setInterval(() => void refreshStatus(), 5000);
+    return () => {
+      active = false;
+      window.clearInterval(polling);
+    };
+  }, [machineStatusWs.isConnected, selectedMachineId]);
+
+  // Lắng nghe WebSocket Telemetry để cập nhật nhiệt độ realtime.
+  useWebSocketSubscription<{
+    temperature?: number;
+    simulatedAtEpochMs?: number | null;
+    publishedAtEpochMs?: number | null;
+  }>(`/topic/machines/${selectedMachineId}/telemetry`, (telemetry) => {
+    const receivedAt = Date.now();
+    const totalE2eMs = telemetry?.simulatedAtEpochMs
+      ? receivedAt - telemetry.simulatedAtEpochMs
+      : null;
+    const backendMs =
+      telemetry?.simulatedAtEpochMs != null && telemetry.publishedAtEpochMs != null
+        ? telemetry.publishedAtEpochMs - telemetry.simulatedAtEpochMs
+        : null;
+    console.info('[LATENCY E2E MONITOR]', {
+      machineId: selectedMachineId,
+      eventType: 'TELEMETRY',
+      simulatedAtEpochMs: telemetry?.simulatedAtEpochMs,
+      publishedAtEpochMs: telemetry?.publishedAtEpochMs,
+      receivedAtEpochMs: receivedAt,
+      backendMs,
+      totalE2eMs,
+      targetUnder2000ms: totalE2eMs !== null ? totalE2eMs < 2000 : true,
+    });
     if (typeof telemetry?.temperature === 'number') {
       setMachineStatus((prev) => prev ? { ...prev, temperature: telemetry.temperature! } : prev);
     }
   });
 
-  useWebSocketSubscription<{ machineId?: number; severity?: string; status?: string }>('/topic/alerts', (alert) => {
+  useWebSocketSubscription<{
+    machineId?: number;
+    severity?: string;
+    status?: string;
+    simulatedAtEpochMs?: number | null;
+    publishedAtEpochMs?: number | null;
+  }>('/topic/alerts', (alert) => {
+    if (alert?.machineId === selectedMachineId) {
+      const receivedAt = Date.now();
+      const totalE2eMs = alert.simulatedAtEpochMs
+        ? receivedAt - alert.simulatedAtEpochMs
+        : null;
+      const backendMs =
+        alert.simulatedAtEpochMs != null && alert.publishedAtEpochMs != null
+          ? alert.publishedAtEpochMs - alert.simulatedAtEpochMs
+          : null;
+      console.info('[LATENCY E2E MONITOR]', {
+        machineId: alert.machineId,
+        eventType: 'ALERT',
+        simulatedAtEpochMs: alert.simulatedAtEpochMs,
+        publishedAtEpochMs: alert.publishedAtEpochMs,
+        receivedAtEpochMs: receivedAt,
+        backendMs,
+        totalE2eMs,
+        targetUnder2000ms: totalE2eMs !== null ? totalE2eMs < 2000 : true,
+      });
+    }
     if (alert?.machineId === selectedMachineId) {
       void kioskService.getMachineStatus(selectedMachineId).then(setMachineStatus).catch(() => {});
     }
   });
 
-  const dispenseWs = useWebSocketSubscription<{ orderId?: string; status?: string; refundVoucherCode?: string | null }>(
+  const dispenseWs = useWebSocketSubscription<{
+    orderId?: string;
+    status?: string;
+    slotId?: number | null;
+    quantity?: number | null;
+    lineItemId?: number | null;
+    eventId?: string | null;
+    refundVoucherCode?: string | null;
+    simulatedAtEpochMs?: number | null;
+    publishedAtEpochMs?: number | null;
+  }>(
     `/topic/dispense/${selectedMachineId}`,
     (notification) => {
       if (!currentOrder || !notification) return;
       if (notification.orderId !== currentOrder.orderCode && notification.orderId !== currentOrder.orderId) return;
 
-      // Chống xử lý event dispense trùng lặp khi đơn đã ở trạng thái cuối
-      const currentState = paymentStatusRef.current;
-      if (currentState === 'DISPENSING' || currentState === 'JAMMED') return;
+      const receivedAt = Date.now();
+      console.info('[WS DISPENSE RESULT RECEIVED]', {
+        machineId: selectedMachineId,
+        orderId: notification.orderId,
+        status: notification.status,
+        simulatedAtEpochMs: notification.simulatedAtEpochMs,
+        publishedAtEpochMs: notification.publishedAtEpochMs,
+        receivedAtEpochMs: receivedAt,
+      });
 
+      const currentState = paymentStatusRef.current;
       const orderKey = currentOrder.orderCode || currentOrder.orderId;
       if (notification.status === 'JAMMED') {
+        if (currentState === 'JAMMED') return;
         processedDispenseOrderRef.current = orderKey;
         setCurrentOrder((prev) => prev ? { ...prev, dispenseStatus: 'JAMMED', refundVoucherCode: notification.refundVoucherCode ?? prev.refundVoucherCode } : prev);
         setPaymentStatus('JAMMED');
@@ -129,12 +255,37 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
             setCurrentOrder(latest);
             if (latest.paymentStatus === 'SUCCESS' && (latest.dispenseStatus === 'DISPENSED' || latest.dispenseStatus === 'COMPLETED')) {
               processedDispenseOrderRef.current = orderKey;
+              const inventoryEventKey = `${orderKey}:${notification.lineItemId ?? notification.eventId ?? notification.slotId}`;
+              if (!processedInventoryEventsRef.current.has(inventoryEventKey)) {
+                processedInventoryEventsRef.current.add(inventoryEventKey);
+                setSlots((previous) => previous.map((slot) => String(slot.slotId) === String(notification.slotId)
+                  ? { ...slot, currentStock: Math.max(0, slot.currentStock - (notification.quantity ?? 1)) }
+                  : slot));
+                window.setTimeout(() => {
+                  void kioskService.getMachineSlots(selectedMachineId).then(setSlots).catch((error) => {
+                    console.warn('Không thể đồng bộ tồn kho sau khi nhả hàng:', error);
+                  });
+                }, 750);
+              }
               setResetTimer(5);
               setPaymentStatus('DISPENSING');
             }
           }).catch(() => {});
           return;
         }
+        const inventoryEventKey = `${orderKey}:${notification.lineItemId ?? notification.eventId ?? notification.slotId}`;
+        if (!processedInventoryEventsRef.current.has(inventoryEventKey)) {
+          processedInventoryEventsRef.current.add(inventoryEventKey);
+          setSlots((previous) => previous.map((slot) => String(slot.slotId) === String(notification.slotId)
+            ? { ...slot, currentStock: Math.max(0, slot.currentStock - (notification.quantity ?? 1)) }
+            : slot));
+          window.setTimeout(() => {
+            void kioskService.getMachineSlots(selectedMachineId).then(setSlots).catch((error) => {
+              console.warn('Không thể đồng bộ tồn kho sau khi nhả hàng:', error);
+            });
+          }, 750);
+        }
+        if (currentState === 'DISPENSING') return;
         if (processedDispenseOrderRef.current === orderKey) return;
         processedDispenseOrderRef.current = orderKey;
         setResetTimer(5);
@@ -194,6 +345,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       if (!payload.items.length) throw new Error('Giỏ hàng không còn sản phẩm hợp lệ.');
       const order = await kioskService.createOrder(payload);
       processedDispenseOrderRef.current = null;
+      processedInventoryEventsRef.current.clear();
       setPaymentWebhookSent(false);
       setCurrentOrder(order);
       setTimeLeft(60);
@@ -256,7 +408,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       }
     };
     void checkStatus();
-    const polling = setInterval(checkStatus, 2000);
+    const polling = setInterval(checkStatus, dispenseWs.isConnected ? 5000 : 2000);
 
     return () => {
       active = false;
@@ -266,7 +418,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       }
       clearInterval(polling);
     };
-  }, [currentOrder, paymentStatus]);
+  }, [currentOrder, paymentStatus, dispenseWs.isConnected]);
 
   // [FIX] Tách chuyển trạng thái EXPIRED ra effect riêng khi đồng hồ chạm 0
   useEffect(() => {
@@ -281,6 +433,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     setCurrentOrder(null);
     setPaymentWebhookSent(false);
     processedDispenseOrderRef.current = null;
+    processedInventoryEventsRef.current.clear();
     setCart(new Map());
     // [FIX] Đưa đồng hồ về mặc định để tránh lệch trạng thái ở giao dịch tiếp theo
     setTimeLeft(60);

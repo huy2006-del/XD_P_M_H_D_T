@@ -28,7 +28,9 @@ public record MachineResponse(
         Double currentHumidity,
         DoorStatus doorStatus,
         ConnectionStatus connectionStatus,
-        SensorStatus sensorStatus
+        SensorStatus sensorStatus,
+        Long simulatedAtEpochMs,
+        Long publishedAtEpochMs
 ) {
     public static MachineResponse from(VendingMachine machine, Double currentTemp) {
         return from(machine, currentTemp, null, null, null, null);
@@ -68,8 +70,16 @@ public record MachineResponse(
                 currentHumidity,
                 doorStatus == null ? DoorStatus.CLOSED : doorStatus,
                 connectionStatus == null ? machineConnection : connectionStatus,
-                sensorStatus == null ? SensorStatus.OK : sensorStatus
+                sensorStatus == null ? SensorStatus.OK : sensorStatus,
+                null,
+                null
         );
+    }
+
+    public MachineResponse withTimestamps(Long simulatedAt, Long publishedAt) {
+        return new MachineResponse(id, serialNumber, name, model, status, location, locationName, operator,
+                lastPingAt, tempMinThreshold, tempMaxThreshold, currentTemp, currentHumidity, doorStatus,
+                connectionStatus, sensorStatus, simulatedAt, publishedAt);
     }
 
     public record LocationSummary(Long id, String name, String address) {

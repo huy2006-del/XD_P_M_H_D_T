@@ -86,7 +86,7 @@ public class AlertServiceImpl implements AlertService {
             throw new BusinessRuleException(exception.getMessage());
         }
         AlertResponse response = AlertResponse.from(alertRepository.save(alert));
-        messagingTemplate.convertAndSend("/topic/alerts", response);
+        publishAlert(response, null);
         recordAudit("ALERT_ACKNOWLEDGED", "Tiếp nhận cảnh báo #" + alertId
                 + (cleanNote == null ? "" : ": " + cleanNote), acknowledgedBy);
         return response;
@@ -102,7 +102,7 @@ public class AlertServiceImpl implements AlertService {
             throw new BusinessRuleException(exception.getMessage());
         }
         AlertResponse response = AlertResponse.from(alertRepository.save(alert));
-        messagingTemplate.convertAndSend("/topic/alerts", response);
+        publishAlert(response, null);
         recordAudit("ALERT_RESOLVED", "Giải quyết cảnh báo #" + alertId + ": " + resolutionNote.trim(),
                 resolvedBy);
         return response;
@@ -112,13 +112,20 @@ public class AlertServiceImpl implements AlertService {
     @Transactional
     public Optional<AlertResponse> evaluateTemperature(VendingMachine machine, double temperature,
                                                        boolean forceCritical) {
-        return evaluateTemperatureCondition(machine, temperature, forceCritical);
+        return evaluateTemperatureCondition(machine, temperature, forceCritical, null);
     }
 
     @Override
     @Transactional
     public List<AlertResponse> evaluateTelemetry(VendingMachine machine, TemperatureLog log,
                                                  boolean forceCritical) {
+        return evaluateTelemetry(machine, log, forceCritical, null);
+    }
+
+    @Override
+    @Transactional
+    public List<AlertResponse> evaluateTelemetry(VendingMachine machine, TemperatureLog log,
+                                                 boolean forceCritical, Long simulatedAtEpochMs) {
         List<AlertResponse> published = new ArrayList<>();
         Long machineId = machine.getId();
         double temperature = log.getTemperature();
@@ -130,9 +137,10 @@ public class AlertServiceImpl implements AlertService {
         if (invalidMeasurement) {
             resetTemperatureCounters(machineId);
             publishIfNewOrEscalated(published, machine, AlertType.SENSOR_ERROR, AlertSeverity.CRITICAL,
-                    "Máy " + machine.getSerialNumber() + " báo lỗi cảm biến hoặc giá trị telemetry không hợp lệ.");
+                    "Máy " + machine.getSerialNumber() + " báo lỗi cảm biến hoặc giá trị telemetry không hợp lệ.",
+                    simulatedAtEpochMs);
         } else {
-            evaluateTemperatureCondition(machine, temperature, forceCritical)
+            evaluateTemperatureCondition(machine, temperature, forceCritical, simulatedAtEpochMs)
                     .ifPresent(published::add);
         }
 
@@ -141,14 +149,16 @@ public class AlertServiceImpl implements AlertService {
             AlertSeverity severity = count >= CRITICAL_VIOLATION_COUNT
                     ? AlertSeverity.CRITICAL : AlertSeverity.WARNING;
             publishIfNewOrEscalated(published, machine, AlertType.DOOR_AJAR, severity,
-                    "Cửa máy " + machine.getSerialNumber() + " đang mở (liên tục " + count + " chu kỳ).");
+                    "Cửa máy " + machine.getSerialNumber() + " đang mở (liên tục " + count + " chu kỳ).",
+                    simulatedAtEpochMs);
         } else {
             consecutiveDoorOpen.remove(machineId);
         }
 
         if (log.getConnectionStatus() == ConnectionStatus.OFFLINE) {
             publishIfNewOrEscalated(published, machine, AlertType.OFFLINE, AlertSeverity.CRITICAL,
-                    "Máy " + machine.getSerialNumber() + " mất kết nối trong mô phỏng.");
+                    "Máy " + machine.getSerialNumber() + " mất kết nối trong mô phỏng.",
+                    simulatedAtEpochMs);
         }
         return published;
     }
@@ -156,23 +166,30 @@ public class AlertServiceImpl implements AlertService {
     @Override
     @Transactional
     public Optional<AlertResponse> evaluateOffline(VendingMachine machine) {
+        return evaluateOffline(machine, null);
+    }
+
+    @Override
+    @Transactional
+    public Optional<AlertResponse> evaluateOffline(VendingMachine machine, Long simulatedAtEpochMs) {
         if (machine.getStatus() == MachineStatus.ONLINE) {
             machine.changeStatus(MachineStatus.OFFLINE);
             VendingMachine saved = vendingMachineRepository.save(machine);
-            machineStatusPublisher.publish(saved);
+            machineStatusPublisher.publish(saved, simulatedAtEpochMs);
         }
         Optional<AlertResponse> response = upsertAlert(machine, AlertType.OFFLINE, AlertSeverity.CRITICAL,
-                "Máy " + machine.getSerialNumber() + " mất heartbeat quá 30 giây.");
+                "Máy " + machine.getSerialNumber() + " mất heartbeat quá 30 giây.", simulatedAtEpochMs);
         return response;
     }
 
     private Optional<AlertResponse> evaluateTemperatureCondition(VendingMachine machine, double temperature,
-                                                                 boolean forceCritical) {
+                                                                 boolean forceCritical, Long simulatedAtEpochMs) {
         Long machineId = machine.getId();
         if (!Double.isFinite(temperature) || temperature < -40.0 || temperature > 80.0) {
             resetTemperatureCounters(machineId);
             return upsertAlert(machine, AlertType.SENSOR_ERROR, AlertSeverity.CRITICAL,
-                    "Máy " + machine.getSerialNumber() + " báo nhiệt độ cảm biến ngoài dải hợp lệ.");
+                    "Máy " + machine.getSerialNumber() + " báo nhiệt độ cảm biến ngoài dải hợp lệ.",
+                    simulatedAtEpochMs);
         }
 
         boolean tooHot = temperature > machine.getTempMaxThreshold().doubleValue();
@@ -191,16 +208,17 @@ public class AlertServiceImpl implements AlertService {
                 || count >= CRITICAL_VIOLATION_COUNT;
         String message = String.format("Máy %s ghi nhận nhiệt độ %.2f°C, ngoài ngưỡng cho phép %.2f°C–%.2f°C.",
                 machine.getSerialNumber(), temperature, machine.getTempMinThreshold(), machine.getTempMaxThreshold());
-        return upsertAlert(machine, type, critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING, message);
+        return upsertAlert(machine, type, critical ? AlertSeverity.CRITICAL : AlertSeverity.WARNING,
+                message, simulatedAtEpochMs);
     }
 
     private void publishIfNewOrEscalated(List<AlertResponse> published, VendingMachine machine, AlertType type,
-                                         AlertSeverity severity, String message) {
-        upsertAlert(machine, type, severity, message).ifPresent(published::add);
+                                         AlertSeverity severity, String message, Long simulatedAtEpochMs) {
+        upsertAlert(machine, type, severity, message, simulatedAtEpochMs).ifPresent(published::add);
     }
 
     private Optional<AlertResponse> upsertAlert(VendingMachine machine, AlertType type,
-                                                AlertSeverity severity, String message) {
+                                                AlertSeverity severity, String message, Long simulatedAtEpochMs) {
         Optional<Alert> existing = alertRepository
                 .findFirstByMachineIdAndAlertTypeAndStatusNotOrderByCreatedAtDesc(
                         machine.getId(), type, AlertStatus.RESOLVED);
@@ -224,17 +242,17 @@ public class AlertServiceImpl implements AlertService {
         }
 
         if (severity == AlertSeverity.CRITICAL) {
-            lockMachine(machine, type == AlertType.OFFLINE);
+            lockMachine(machine, type == AlertType.OFFLINE, simulatedAtEpochMs);
         }
         if (notify) {
-            AlertResponse response = AlertResponse.from(alert);
-            messagingTemplate.convertAndSend("/topic/alerts", response);
+            AlertResponse response = AlertResponse.from(alert, simulatedAtEpochMs, null);
+            publishAlert(response, simulatedAtEpochMs);
             return Optional.of(response);
         }
         return Optional.empty();
     }
 
-    private void lockMachine(VendingMachine machine, boolean offline) {
+    private void lockMachine(VendingMachine machine, boolean offline, Long simulatedAtEpochMs) {
         MachineStatus currentStatus = machine.getStatus();
         MachineStatus targetStatus = offline ? MachineStatus.OFFLINE : MachineStatus.OUT_OF_ORDER;
         if (currentStatus == targetStatus || currentStatus == MachineStatus.OFFLINE
@@ -243,7 +261,18 @@ public class AlertServiceImpl implements AlertService {
         }
         machine.changeStatus(targetStatus);
         VendingMachine saved = vendingMachineRepository.save(machine);
-        machineStatusPublisher.publish(saved);
+        machineStatusPublisher.publish(saved, simulatedAtEpochMs);
+    }
+
+    private void publishAlert(AlertResponse alert, Long simulatedAtEpochMs) {
+        long publishedAtEpochMs = System.currentTimeMillis();
+        AlertResponse timestamped = alert.withTimestamps(simulatedAtEpochMs, publishedAtEpochMs);
+        Long simulatorToPublishMs = simulatedAtEpochMs == null
+                ? null : publishedAtEpochMs - simulatedAtEpochMs;
+        log.info("[LATENCY BE] machineId={}, eventType={}, simulatorToPublishMs={}ms, simulatedAt={}, publishedAt={}",
+                alert.machineId(), "ALERT_" + alert.alertType(), simulatorToPublishMs,
+                simulatedAtEpochMs, publishedAtEpochMs);
+        messagingTemplate.convertAndSend("/topic/alerts", timestamped);
     }
 
     private void resetTemperatureCounters(Long machineId) {

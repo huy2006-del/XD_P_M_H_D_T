@@ -14,7 +14,8 @@ public record DispenseRequestMessage(
         Long lineItemId,
         @Min(1) Integer quantity,
         String status,
-        String correlationId
+        String correlationId,
+        Long simulatedAtEpochMs
 ) {
     public DispenseRequestMessage {
         if (quantity == null) {
@@ -26,21 +27,33 @@ public record DispenseRequestMessage(
     }
 
     public DispenseRequestMessage(String orderId, String machineId, String slotId, boolean simulateJam) {
-        this(orderId, machineId, slotId, simulateJam, 0, null, null, 1, null, null);
+        this(orderId, machineId, slotId, simulateJam, 0, null, null, 1, null, null, null);
     }
 
     public DispenseRequestMessage(String orderId, String machineId, String slotId,
                                   boolean simulateJam, int retryCount) {
-        this(orderId, machineId, slotId, simulateJam, retryCount, null, null, 1, null, null);
+        this(orderId, machineId, slotId, simulateJam, retryCount, null, null, 1, null, null, null);
     }
     public DispenseRequestMessage(String orderId, String machineId, String slotId, boolean simulateJam,
                                   int retryCount, String eventId, Long lineItemId,
                                   Integer quantity, String status) {
-        this(orderId, machineId, slotId, simulateJam, retryCount, eventId, lineItemId, quantity, status, null);
+        this(orderId, machineId, slotId, simulateJam, retryCount, eventId, lineItemId, quantity, status, null, null);
+    }
+
+    public DispenseRequestMessage(String orderId, String machineId, String slotId, boolean simulateJam,
+                                  int retryCount, String eventId, Long lineItemId,
+                                  Integer quantity, String status, String correlationId) {
+        this(orderId, machineId, slotId, simulateJam, retryCount, eventId, lineItemId, quantity,
+                status, correlationId, null);
     }
 
     public DispenseRequestMessage withRetryCount(int updatedRetryCount) {
         return new DispenseRequestMessage(orderId, machineId, slotId, simulateJam, updatedRetryCount,
-                eventId, lineItemId, quantity, status, correlationId);
+                eventId, lineItemId, quantity, status, correlationId, simulatedAtEpochMs);
+    }
+
+    public DispenseRequestMessage withSimulatedAtEpochMs(Long value) {
+        return new DispenseRequestMessage(orderId, machineId, slotId, simulateJam, retryCount,
+                eventId, lineItemId, quantity, status, correlationId, value);
     }
 }

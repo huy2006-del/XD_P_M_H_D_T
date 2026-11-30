@@ -23,5 +23,10 @@ public interface AlertService {
 
     List<AlertResponse> evaluateTelemetry(VendingMachine machine, TemperatureLog log, boolean forceCritical);
 
+    List<AlertResponse> evaluateTelemetry(
+            VendingMachine machine, TemperatureLog log, boolean forceCritical, Long simulatedAtEpochMs);
+
     Optional<AlertResponse> evaluateOffline(VendingMachine machine);
+
+    Optional<AlertResponse> evaluateOffline(VendingMachine machine, Long simulatedAtEpochMs);
 }

@@ -82,7 +82,8 @@ public class DispenseWorkflowService {
         return new DispenseNotification(
                 request.orderId(), machineId, slot.getId(), DispenseStatus.DISPENSED.name(),
                 "Nhả hàng thành công, mời nhận trái cây.", null, null,
-                request.eventId(), request.lineItemId(), request.quantity(), request.correlationId());
+                request.eventId(), request.lineItemId(), request.quantity(), request.correlationId())
+                .withTimestamps(request.simulatedAtEpochMs(), null);
     }
 
     @Transactional
@@ -104,20 +105,22 @@ public class DispenseWorkflowService {
                     machineId,
                     AlertType.MOTOR_JAM,
                     AlertSeverity.CRITICAL,
-                    "Đơn " + request.orderId() + " bị kẹt motor sau 3 lần thử; khay "
+                    "Đơn " + request.orderId() + " bị kẹt motor sau 3 lần retry; khay "
                             + slot.getSlotCode() + " đã chuyển sang bảo trì.",
                     LocalDateTime.now()
             ));
             operation.markJammed(request.retryCount() + 1, voucherCode, alert.getId());
             dispenseOperationRepository.save(operation);
             return new DispenseFailureResult(
-                    jamNotification(operation, slot, request), AlertResponse.from(alert));
+                    jamNotification(operation, slot, request),
+                    AlertResponse.from(alert, request.simulatedAtEpochMs(), null));
         }
 
         Alert alert = alertRepository.findById(operation.getAlertId())
                 .orElseThrow(() -> new IllegalStateException(
                         "Dispense operation is JAMMED but its motor-jam alert is missing"));
-        return new DispenseFailureResult(jamNotification(operation, slot, request), AlertResponse.from(alert));
+        return new DispenseFailureResult(jamNotification(operation, slot, request),
+                AlertResponse.from(alert, request.simulatedAtEpochMs(), null));
     }
 
     private DispenseNotification jamNotification(DispenseOperation operation, MachineSlot slot,
@@ -125,9 +128,10 @@ public class DispenseWorkflowService {
         return new DispenseNotification(
                 request.orderId(), operation.getMachineId(), operation.getSlotId(),
                 DispenseStatus.JAMMED.name(),
-                "Motor bị kẹt sau 3 lần thử; khay cần bảo trì.",
+                "Motor bị kẹt sau 3 lần retry; khay cần bảo trì.",
                 operation.getRefundVoucherCode(), operation.getRefundPercent(), request.eventId(),
-                request.lineItemId(), request.quantity(), request.correlationId());
+                request.lineItemId(), request.quantity(), request.correlationId())
+                .withTimestamps(request.simulatedAtEpochMs(), null);
     }
 
     private MachineSlot findSlot(long machineId, String slotId) {

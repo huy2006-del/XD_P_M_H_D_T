@@ -19,6 +19,7 @@ import com.example.app.service.AlertService;
 import com.example.app.service.MachineStatusPublisher;
 import com.example.app.service.TelemetryService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Service;
@@ -32,6 +33,7 @@ import java.util.concurrent.ThreadLocalRandom;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class TelemetryServiceImpl implements TelemetryService {
 
     private static final double MIN_TEMPERATURE = 3.5;
@@ -76,9 +78,10 @@ public class TelemetryServiceImpl implements TelemetryService {
     @Override
     @Transactional
     public TemperatureLogResponse recordTemperature(Long machineId, double temperature, double humidity) {
+        long simulatedAtEpochMs = System.currentTimeMillis();
         VendingMachine machine = findMachine(machineId);
         return persistAndPublish(machine, temperature, humidity, DoorStatus.CLOSED,
-                connectionStatus(machine), SensorStatus.OK, null, true);
+                connectionStatus(machine), SensorStatus.OK, null, true, simulatedAtEpochMs);
     }
 
     @Override
@@ -86,9 +89,10 @@ public class TelemetryServiceImpl implements TelemetryService {
     public void captureOnlineMachines() {
         List<VendingMachine> onlineMachines = vendingMachineRepository.findByStatus(MachineStatus.ONLINE);
         for (VendingMachine machine : onlineMachines) {
+            long simulatedAtEpochMs = System.currentTimeMillis();
             if (machine.getLastPingAt() != null
                     && java.time.Duration.between(machine.getLastPingAt(), LocalDateTime.now()).getSeconds() > 30) {
-                alertService.evaluateOffline(machine);
+                alertService.evaluateOffline(machine, simulatedAtEpochMs);
                 continue;
             }
             SimulatorModeRequest configuration = simulationModes.getOrDefault(machine.getId(),
@@ -97,16 +101,17 @@ public class TelemetryServiceImpl implements TelemetryService {
             if (mode == SimulationMode.OFFLINE) {
                 machine.changeStatus(MachineStatus.OFFLINE);
                 vendingMachineRepository.save(machine);
-                emitOfflineState(machine);
+                emitOfflineState(machine, simulatedAtEpochMs);
                 continue;
             }
-            captureForMode(machine, configuration);
+            captureForMode(machine, configuration, simulatedAtEpochMs);
         }
     }
 
     @Override
     @Transactional
     public void togglePower(Long machineId) {
+        long simulatedAtEpochMs = System.currentTimeMillis();
         VendingMachine machine = findMachine(machineId);
         if (machine.getStatus() != MachineStatus.ONLINE && machine.getStatus() != MachineStatus.OFFLINE) {
             throw new BusinessRuleException("Chỉ có thể bật/tắt máy đang ONLINE hoặc OFFLINE.");
@@ -120,12 +125,13 @@ public class TelemetryServiceImpl implements TelemetryService {
         simulationModes.put(machineId, new SimulatorModeRequest(
                 machine.getStatus() == MachineStatus.OFFLINE ? SimulationMode.OFFLINE : SimulationMode.NORMAL,
                 null, null, false));
-        machineStatusPublisher.publish(saved);
+        machineStatusPublisher.publish(saved, simulatedAtEpochMs);
     }
 
     @Override
     @Transactional
     public TemperatureLogResponse setSimulationMode(Long machineId, SimulatorModeRequest request) {
+        long simulatedAtEpochMs = System.currentTimeMillis();
         VendingMachine machine = findMachine(machineId);
         simulationModes.put(machineId, request);
 
@@ -134,13 +140,13 @@ public class TelemetryServiceImpl implements TelemetryService {
             machine.changeStatus(MachineStatus.OFFLINE);
             VendingMachine saved = vendingMachineRepository.save(machine);
             if (changed) {
-                machineStatusPublisher.publish(saved);
+                machineStatusPublisher.publish(saved, simulatedAtEpochMs);
             }
-            return request.triggerNow() ? emitOfflineState(machine) : null;
+            return request.triggerNow() ? emitOfflineState(machine, simulatedAtEpochMs) : null;
         }
 
         return request.triggerNow()
-                ? captureForMode(machine, request)
+                ? captureForMode(machine, request, simulatedAtEpochMs)
                 : null;
     }
 
@@ -176,7 +182,8 @@ public class TelemetryServiceImpl implements TelemetryService {
         }
     }
 
-    private TemperatureLogResponse captureForMode(VendingMachine machine, SimulatorModeRequest configuration) {
+    private TemperatureLogResponse captureForMode(
+            VendingMachine machine, SimulatorModeRequest configuration, Long simulatedAtEpochMs) {
         SimulationMode mode = configuration.mode();
         Double requestedTemperature = configuration.temperature();
         Double requestedHumidity = configuration.humidity();
@@ -213,15 +220,15 @@ public class TelemetryServiceImpl implements TelemetryService {
             case OFFLINE -> {
                 machine.changeStatus(MachineStatus.OFFLINE);
                 vendingMachineRepository.save(machine);
-                return emitOfflineState(machine);
+                return emitOfflineState(machine, simulatedAtEpochMs);
             }
             default -> throw new IllegalStateException("Unsupported simulator mode: " + mode);
         }
         return persistAndPublish(machine, temperature, humidity, doorStatus, ConnectionStatus.ONLINE,
-                sensorStatus, sensorError, true);
+                sensorStatus, sensorError, true, simulatedAtEpochMs);
     }
 
-    private TemperatureLogResponse emitOfflineState(VendingMachine machine) {
+    private TemperatureLogResponse emitOfflineState(VendingMachine machine, Long simulatedAtEpochMs) {
         TemperatureLog previousLog = temperatureLogRepository
                 .findTopByMachineIdOrderByRecordedAtDescIdDesc(machine.getId()).orElse(null);
         double temperature = previousLog == null || previousLog.getTemperature() == null
@@ -229,13 +236,13 @@ public class TelemetryServiceImpl implements TelemetryService {
         double humidity = previousLog == null || previousLog.getHumidity() == null
                 ? 85.0 : previousLog.getHumidity();
         return persistAndPublish(machine, temperature, humidity, DoorStatus.CLOSED,
-                ConnectionStatus.OFFLINE, SensorStatus.OK, null, false);
+                ConnectionStatus.OFFLINE, SensorStatus.OK, null, false, simulatedAtEpochMs);
     }
 
     private TemperatureLogResponse persistAndPublish(VendingMachine machine, double temperature, double humidity,
                                                      DoorStatus doorStatus, ConnectionStatus connectionStatus,
                                                      SensorStatus sensorStatus, String sensorError,
-                                                     boolean updateHeartbeat) {
+                                                     boolean updateHeartbeat, Long simulatedAtEpochMs) {
         LocalDateTime recordedAt = LocalDateTime.now();
         if (updateHeartbeat && machine.getStatus() == MachineStatus.ONLINE
                 && connectionStatus == ConnectionStatus.ONLINE) {
@@ -244,10 +251,22 @@ public class TelemetryServiceImpl implements TelemetryService {
         }
         TemperatureLog log = temperatureLogRepository.save(new TemperatureLog(machine, temperature, humidity,
                 doorStatus, connectionStatus, sensorStatus, sensorError, recordedAt));
-        alertService.evaluateTelemetry(machine, log, temperature > 12.0);
-        TemperatureLogResponse response = TemperatureLogResponse.from(log);
+        alertService.evaluateTelemetry(machine, log, temperature > 12.0, simulatedAtEpochMs);
+        long publishedAtEpochMs = System.currentTimeMillis();
+        TemperatureLogResponse response =
+                TemperatureLogResponse.from(log, simulatedAtEpochMs, publishedAtEpochMs);
+        String topic = "/topic/machines/" + machine.getId() + "/telemetry";
+        messagingTemplate.convertAndSend(topic, response);
+        logLatency(machine.getId(), "TELEMETRY", simulatedAtEpochMs, publishedAtEpochMs);
         messagingTemplate.convertAndSend("/topic/telemetry/" + machine.getId(), response);
         return response;
+    }
+
+    private void logLatency(Long machineId, String eventType, Long simulatedAtEpochMs, long publishedAtEpochMs) {
+        Long simulatorToPublishMs = simulatedAtEpochMs == null
+                ? null : publishedAtEpochMs - simulatedAtEpochMs;
+        log.info("[LATENCY BE] machineId={}, eventType={}, simulatorToPublishMs={}ms, simulatedAt={}, publishedAt={}",
+                machineId, eventType, simulatorToPublishMs, simulatedAtEpochMs, publishedAtEpochMs);
     }
 
     private ConnectionStatus connectionStatus(VendingMachine machine) {

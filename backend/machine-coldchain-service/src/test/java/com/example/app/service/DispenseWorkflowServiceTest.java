@@ -46,7 +46,7 @@ class DispenseWorkflowServiceTest {
 
     @Test
     void terminalJamMarksSlotForMaintenanceAndPersistsFullRefundVoucher() {
-        DispenseRequestMessage request = new DispenseRequestMessage("ORD-55", "12", "A1", true, 2);
+        DispenseRequestMessage request = new DispenseRequestMessage("ORD-55", "12", "A1", true, 3);
         MachineSlot slot = org.mockito.Mockito.mock(MachineSlot.class);
         when(slot.getId()).thenReturn(33L);
         when(slot.getSlotCode()).thenReturn("A1");
@@ -65,7 +65,7 @@ class DispenseWorkflowServiceTest {
         verify(dispenseOperationRepository).save(operationCaptor.capture());
         DispenseOperation operation = operationCaptor.getValue();
         assertEquals(DispenseStatus.JAMMED, operation.getStatus());
-        assertEquals(3, operation.getRetryCount());
+        assertEquals(4, operation.getRetryCount());
         assertEquals(100, operation.getRefundPercent());
         assertNotNull(operation.getRefundVoucherCode());
         assertTrue(operation.getRefundVoucherCode().startsWith("REFUND_VOUCHER_ORD-"));

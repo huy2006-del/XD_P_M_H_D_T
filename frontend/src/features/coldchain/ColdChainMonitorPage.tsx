@@ -47,6 +47,35 @@ interface RawTelemetryDto {
   doorStatus?: string | null;
   sensorStatus?: string | null;
   sensorError?: string | null;
+  simulatedAtEpochMs?: number | null;
+  publishedAtEpochMs?: number | null;
+}
+
+function logE2ELatency(
+  eventType: string,
+  machineId: number,
+  payload: { simulatedAtEpochMs?: number | null; publishedAtEpochMs?: number | null }
+) {
+  const receivedAtEpochMs = Date.now();
+  const simulatedAtEpochMs = payload.simulatedAtEpochMs ?? null;
+  const publishedAtEpochMs = payload.publishedAtEpochMs ?? null;
+  const backendMs =
+    simulatedAtEpochMs !== null && publishedAtEpochMs !== null
+      ? publishedAtEpochMs - simulatedAtEpochMs
+      : null;
+  const totalE2eMs =
+    simulatedAtEpochMs !== null ? receivedAtEpochMs - simulatedAtEpochMs : null;
+
+  console.info('[LATENCY E2E MONITOR]', {
+    machineId,
+    eventType,
+    simulatedAtEpochMs,
+    publishedAtEpochMs,
+    receivedAtEpochMs,
+    backendMs,
+    totalE2eMs,
+    targetUnder2000ms: totalE2eMs !== null ? totalE2eMs < 2000 : true,
+  });
 }
 
 function formatTime(isoString?: string | null) {
@@ -192,6 +221,7 @@ export const ColdChainMonitorPage: React.FC = () => {
     `/topic/telemetry/${machineId}`,
     (incoming) => {
       if (!incoming) return;
+      logE2ELatency('TELEMETRY', incoming.machineId ?? machineId, incoming);
 
       const tempVal = incoming.temperature === null ? Number.NaN : Number(incoming.temperature);
       const humVal = incoming.humidity === null ? Number.NaN : Number(incoming.humidity);
@@ -239,6 +269,9 @@ export const ColdChainMonitorPage: React.FC = () => {
   // 2. WebSocket topic alerts toàn hệ thống
   const alertsWs = useWebSocketSubscription<AlertItem>('/topic/alerts', (incomingAlert) => {
     if (!incomingAlert?.id) return;
+    if (incomingAlert.machineId === machineId) {
+      logE2ELatency('ALERT', incomingAlert.machineId, incomingAlert);
+    }
 
     setAlerts((prev) => {
       const exists = prev.some((a) => a.id === incomingAlert.id);
