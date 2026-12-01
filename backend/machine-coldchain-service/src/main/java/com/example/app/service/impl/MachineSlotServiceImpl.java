@@ -62,7 +62,10 @@ public class MachineSlotServiceImpl implements MachineSlotService {
                 product == null ? null : Long.valueOf(product.id()),
                 request.capacity() == null ? 10 : request.capacity()
         );
-        return toResponse(machineSlotRepository.save(slot));
+        MachineSlot savedSlot = machineSlotRepository.save(slot);
+        recordAudit("CREATE", "Tạo khay mới " + savedSlot.getSlotCode() + " cho máy " + machine.getSerialNumber()
+                + " (sức chứa=" + savedSlot.getCapacity() + ", productId=" + savedSlot.getProductId() + ")");
+        return toResponse(savedSlot);
     }
 
     @Override
@@ -113,7 +116,9 @@ public class MachineSlotServiceImpl implements MachineSlotService {
         if (slot.getCurrentStock() > 0 || inventoryHistoryClient.hasHistory(slotId)) {
             throw new BusinessRuleException("Không thể xóa khay đang có tồn kho hoặc lịch sử xuất nhập.");
         }
+        String slotInfo = slot.getSlotCode() + " (ID #" + slot.getId() + ", máy " + slot.getMachine().getSerialNumber() + ")";
         machineSlotRepository.delete(slot);
+        recordAudit("DELETE", "Xóa khay " + slotInfo);
     }
 
     private MachineSlot findSlot(Long slotId) {

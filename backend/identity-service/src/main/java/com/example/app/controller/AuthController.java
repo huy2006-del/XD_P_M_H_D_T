@@ -8,20 +8,23 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
-import lombok.experimental.FieldDefaults;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/auth")
-@RequiredArgsConstructor
-@FieldDefaults(level = AccessLevel.PRIVATE, makeFinal = true)
 @Tag(name = "1. Authentication", description = "Đăng nhập & Cấp phát JWT Token | Gateway Route: /api/v1/auth/**")
 public class AuthController {
 
-    AuthService authService;
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
 
     @PostMapping("/login")
     @Operation(
@@ -45,8 +48,44 @@ public class AuthController {
             description = "**Role yêu cầu:** Đã đăng nhập (`ADMIN` hoặc `OPERATOR`).\n\n" +
                     "**Gateway Route:** `GET http://localhost:8080/api/v1/auth/me`"
     )
-    public ResponseEntity<LoginResponse.UserProfileDto> me(
-            org.springframework.security.core.Authentication authentication) {
+    public ResponseEntity<LoginResponse.UserProfileDto> me(Authentication authentication) {
         return ResponseEntity.ok(authService.getCurrentUser(authentication.getName()));
+    }
+
+    @PostMapping("/refresh")
+    @Operation(
+            summary = "Làm mới JWT Access Token",
+            description = "**Role yêu cầu:** `PUBLIC` (Truyền token qua Header `Authorization: Bearer <token>` hoặc body `{\"token\": \"...\"}`).\n\n" +
+                    "**Gateway Route:** `POST http://localhost:8080/api/v1/auth/refresh`"
+    )
+    public ResponseEntity<LoginResponse> refresh(
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String authHeader,
+            @RequestBody(required = false) Map<String, String> body) {
+        String token = (body != null && body.get("token") != null) ? body.get("token") : authHeader;
+        return ResponseEntity.ok(authService.refreshToken(token));
+    }
+
+    @PostMapping("/logout")
+    @Operation(
+            summary = "Đăng xuất khỏi phiên làm việc",
+            description = "**Role yêu cầu:** Đã đăng nhập (`ADMIN` hoặc `OPERATOR`).\n\n" +
+                    "**Gateway Route:** `POST http://localhost:8080/api/v1/auth/logout`"
+    )
+    public ResponseEntity<Map<String, String>> logout(Authentication authentication) {
+        return ResponseEntity.ok(authService.logout(authentication.getName()));
+    }
+
+    @PostMapping("/machine-token")
+    @Operation(
+            summary = "Cấp phát JWT Token dài hạn (30 ngày) cho thiết bị máy bán hàng",
+            description = "**Role yêu cầu:** `PUBLIC`.\n\n" +
+                    "**Gateway Route:** `POST http://localhost:8080/api/v1/auth/machine-token`\n\n" +
+                    "**Body mẫu:** `{\"machineId\": \"1\", \"machineCode\": \"MC-LANDMARK-01\"}`"
+    )
+    public ResponseEntity<Map<String, String>> machineToken(@RequestBody Map<String, String> request) {
+        return ResponseEntity.ok(authService.issueMachineToken(
+                request.get("machineId"),
+                request.get("machineCode")
+        ));
     }
 }

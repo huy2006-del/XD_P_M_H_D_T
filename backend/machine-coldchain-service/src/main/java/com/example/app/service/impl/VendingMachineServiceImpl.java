@@ -77,7 +77,17 @@ public class VendingMachineServiceImpl implements VendingMachineService {
                 thresholdOrDefault(request.tempMinThreshold(), new BigDecimal("2.00")),
                 thresholdOrDefault(request.tempMaxThreshold(), new BigDecimal("8.00"))
         );
-        return toResponse(machineRepository.save(machine));
+        VendingMachine saved = machineRepository.save(machine);
+        try {
+            AuditLogEvent event = AuditLogSupport.event("CREATE",
+                    "Tạo máy bán hàng mới #" + saved.getId() + " (" + saved.getSerialNumber() + " - " + saved.getName() + ")",
+                    null);
+            auditLogClient.recordAuditLog(event);
+        } catch (RuntimeException exception) {
+            log.warn("Không ghi được audit tạo máy {} qua identity-service; nghiệp vụ chính vẫn tiếp tục.",
+                    saved.getSerialNumber(), exception);
+        }
+        return toResponse(saved);
     }
 
     @Override
