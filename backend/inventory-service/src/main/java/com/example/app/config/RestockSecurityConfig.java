@@ -29,8 +29,8 @@ public class RestockSecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        // Internal service-to-service endpoints & static product images
-                        .requestMatchers("/internal/**", "/uploads/products/**").permitAll()
+                        // Internal service-to-service endpoints (guarded by InternalSecretFilter), Swagger & static product images
+                        .requestMatchers("/internal/**", "/uploads/products/**", "/swagger-ui/**", "/v3/api-docs/**").permitAll()
                         // Public read access for Kiosk & Machine Slot Product lookup
                         .requestMatchers(HttpMethod.GET, "/api/v1/products", "/api/v1/products/**").permitAll()
                         // Public Kiosk Order creation, polling & payment webhook
@@ -52,7 +52,7 @@ public class RestockSecurityConfig {
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/products/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders").hasRole("ADMIN")
-                        .requestMatchers("/api/v1/analytics/**", "/api/v1/reports/export-csv").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/analytics/**", "/api/v1/reports/export-csv", "/api/v1/reports/export-pdf").hasRole("ADMIN")
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth -> oauth

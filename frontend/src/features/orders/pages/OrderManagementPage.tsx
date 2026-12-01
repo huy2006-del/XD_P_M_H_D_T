@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Filter, Calendar, Monitor, RefreshCw } from 'lucide-react';
 import type { Order, OrderFilterParams } from '../orderService';
 import { orderService } from '../orderService';
@@ -16,15 +17,17 @@ const formatDateTime = (isoString: string) => {
 };
 
 export const OrderManagementPage: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const initialStatus = (searchParams.get('status') || '') as OrderFilterParams['status'];
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true); // Mặc định true để hiện skeleton ngay
   const [filters, setFilters] = useState<OrderFilterParams>({
-    date: '', machineId: '', status: '',
+    date: '', machineId: '', status: initialStatus,
   });
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (silent = false) => {
     try {
-      setLoading(true);
+      if (!silent) setLoading(true);
       const cleanFilters = Object.fromEntries(
         Object.entries(filters).filter(([, v]) => v !== '')
       );
@@ -32,18 +35,17 @@ export const OrderManagementPage: React.FC = () => {
       setOrders(Array.isArray(data) ? data : []);
     } catch (error) {
       console.error('Lỗi tải đơn hàng:', error);
-      // Không cần alert tay nữa vì đã có Axios Interceptor lo phần Toast
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, [filters]);
 
   useEffect(() => {
-    fetchOrders();
+    void fetchOrders(false);
   }, [fetchOrders]);
 
   useEffect(() => {
-    const timer = window.setInterval(() => void fetchOrders(), 10_000);
+    const timer = window.setInterval(() => void fetchOrders(true), 10_000);
     return () => window.clearInterval(timer);
   }, [fetchOrders]);
 
@@ -78,7 +80,7 @@ export const OrderManagementPage: React.FC = () => {
           <p className="text-sm text-gray-500 mt-1">Giám sát các giao dịch thời gian thực</p>
         </div>
         <button
-          onClick={fetchOrders}
+          onClick={() => void fetchOrders(false)}
           disabled={loading}
           className="w-full sm:w-auto flex items-center justify-center gap-2 border border-gray-200 bg-white hover:bg-gray-50 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
         >

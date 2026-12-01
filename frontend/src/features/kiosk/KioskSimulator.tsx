@@ -39,6 +39,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   const [currentOrder, setCurrentOrder] = useState<OrderResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<'IDLE' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | 'DISPENSING' | 'JAMMED'>('IDLE');
   const [paymentWebhookSent, setPaymentWebhookSent] = useState(false);
+  const [dispensedSlotCode, setDispensedSlotCode] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   const [timeLeft, setTimeLeft] = useState<number>(60);
@@ -219,6 +220,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     orderId?: string;
     status?: string;
     slotId?: number | null;
+    slotCode?: string | null;
     quantity?: number | null;
     lineItemId?: number | null;
     eventId?: string | null;
@@ -243,6 +245,9 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
 
       const currentState = paymentStatusRef.current;
       const orderKey = currentOrder.orderCode || currentOrder.orderId;
+      if (notification.slotCode) {
+        setDispensedSlotCode(notification.slotCode);
+      }
       if (notification.status === 'JAMMED') {
         if (currentState === 'JAMMED') return;
         processedDispenseOrderRef.current = orderKey;
@@ -419,7 +424,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       }
       clearInterval(polling);
     };
-  }, [currentOrder, paymentStatus, dispenseWs.isConnected]);
+  }, [pollingOrderId, paymentStatus, dispenseWs.isConnected]);
 
   // [FIX] Tách chuyển trạng thái EXPIRED ra effect riêng khi đồng hồ chạm 0
   useEffect(() => {
@@ -433,6 +438,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     setPaymentStatus('IDLE');
     setCurrentOrder(null);
     setPaymentWebhookSent(false);
+    setDispensedSlotCode(null);
     processedDispenseOrderRef.current = null;
     processedInventoryEventsRef.current.clear();
     setCart(new Map());
@@ -747,7 +753,11 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
               <div className="py-12">
                 <PackageOpen className="w-32 h-32 text-emerald-500 mx-auto mb-8 animate-bounce" />
                 <h2 className="text-4xl font-black text-gray-800 mb-4">Đang xuất hàng...</h2>
-                <p className="text-emerald-600 font-bold text-2xl mb-8">Vui lòng nhận hàng ở khe bên dưới!</p>
+                <p className="text-emerald-600 font-bold text-2xl mb-8">
+                  {dispensedSlotCode
+                    ? `Vui lòng nhận hàng từ khay ${dispensedSlotCode} ở khe bên dưới!`
+                    : 'Vui lòng nhận hàng ở khe bên dưới!'}
+                </p>
                 
                 <div className="w-full bg-gray-100 h-3 rounded-full mb-6 overflow-hidden">
                   <div className="bg-emerald-500 h-full transition-all duration-1000 ease-linear" style={{ width: `${(resetTimer / 5) * 100}%` }}></div>
@@ -772,8 +782,8 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
                 <p className="text-gray-500 text-xl mb-10">
                   {paymentStatus === 'JAMMED'
                     ? currentOrder?.refundVoucherCode
-                      ? `Động cơ nhả hàng gặp sự cố (kẹt khay). Hệ thống đã cấp mã voucher hỗ trợ mô phỏng: ${currentOrder.refundVoucherCode} (không phải hoàn tiền tự động về ngân hàng).`
-                      : 'Động cơ nhả hàng gặp sự cố (kẹt khay). Vui lòng liên hệ nhân viên vận hành để được hỗ trợ.'
+                      ? `Động cơ nhả hàng gặp sự cố (kẹt ${dispensedSlotCode ? `khay ${dispensedSlotCode}` : 'khay'}). Hệ thống đã cấp mã voucher hỗ trợ mô phỏng: ${currentOrder.refundVoucherCode} (không phải hoàn tiền tự động về ngân hàng).`
+                      : `Động cơ nhả hàng gặp sự cố (kẹt ${dispensedSlotCode ? `khay ${dispensedSlotCode}` : 'khay'}). Vui lòng liên hệ nhân viên vận hành để được hỗ trợ.`
                     : paymentStatus === 'EXPIRED'
                       ? 'Đã hết thời gian chờ trên màn hình. Backend chưa có API hủy/hết hạn đơn; vui lòng xác nhận trạng thái đơn với nhân viên trước khi thanh toán lại.'
                       : 'Vui lòng thử lại hoặc chọn mặt hàng khác.'}

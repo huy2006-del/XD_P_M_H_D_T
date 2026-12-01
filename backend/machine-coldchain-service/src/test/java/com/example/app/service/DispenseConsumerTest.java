@@ -59,7 +59,8 @@ class DispenseConsumerTest {
     @Test
     void retriesJamAndAcknowledgesOriginalAfterRetryIsPublished() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-1", "12", "A1", true);
-        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
+        when(dispenseWorkflowService.completedNotification(any(DispenseRequestMessage.class)))
+                .thenReturn(Optional.empty());
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 71L));
 
@@ -77,7 +78,8 @@ class DispenseConsumerTest {
     @Test
     void deadLettersAfterThreeRetries() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-2", "12", "A1", true, 3);
-        when(dispenseWorkflowService.isCompleted("ORD-2")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(any(DispenseRequestMessage.class)))
+                .thenReturn(Optional.empty());
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 72L));
 
@@ -90,7 +92,8 @@ class DispenseConsumerTest {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-3", "12", "A1", false);
         DispenseNotification notification = new DispenseNotification(
                 "ORD-3", 12L, 3L, "DISPENSED", "Nhả hàng thành công, mời nhận trái cây.", null, null);
-        when(dispenseWorkflowService.isCompleted("ORD-3")).thenReturn(false);
+        when(dispenseWorkflowService.completedNotification(any(DispenseRequestMessage.class)))
+                .thenReturn(Optional.empty());
         when(dispenseWorkflowService.recordDispensed(any(DispenseRequestMessage.class))).thenReturn(notification);
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 73L));
@@ -108,7 +111,8 @@ class DispenseConsumerTest {
     @Test
     void faultyMachineOrSlotIsTreatedAsMotorJamAndRetried() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-5", "12", "A1", false);
-        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
+        when(dispenseWorkflowService.completedNotification(any(DispenseRequestMessage.class)))
+                .thenReturn(Optional.empty());
         doThrow(new MotorJammedException("Máy đang OUT_OF_ORDER"))
                 .when(dispenseWorkflowService).assertMotorOperational(any(DispenseRequestMessage.class));
 
@@ -130,7 +134,8 @@ class DispenseConsumerTest {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-4", "12", "A1", false);
         DispenseNotification notification = new DispenseNotification(
                 "ORD-4", 12L, 3L, "DISPENSED", "Nhả hàng thành công, mời nhận trái cây.", null, null);
-        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.of(notification));
+        when(dispenseWorkflowService.completedNotification(any(DispenseRequestMessage.class)))
+                .thenReturn(Optional.of(notification));
 
         assertDoesNotThrow(() -> dispenseConsumer.consume(request, channel, 74L));
 
@@ -143,7 +148,8 @@ class DispenseConsumerTest {
     @Test
     void retryPublishFailureNacksOriginalForRequeue() throws Exception {
         DispenseRequestMessage request = new DispenseRequestMessage("ORD-6", "12", "A1", true);
-        when(dispenseWorkflowService.completedNotification(request)).thenReturn(Optional.empty());
+        when(dispenseWorkflowService.completedNotification(any(DispenseRequestMessage.class)))
+                .thenReturn(Optional.empty());
         doThrow(new AmqpException("publish failed")).when(rabbitTemplate).convertAndSend(
                 eq(RabbitMQConfig.DIRECT_EXCHANGE),
                 eq(RabbitMQConfig.DISPENSE_ROUTING_KEY),

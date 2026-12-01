@@ -26,3 +26,7 @@ eureka:
   client:
     service-url:
       defaultZone: ${EUREKA_SERVER_URL:http://localhost:8761/eureka/}
+
+internal:
+  gateway:
+    secret: ${INTERNAL_GATEWAY_SECRET:FV_INTERNAL_GATEWAY_SECRET_2026}

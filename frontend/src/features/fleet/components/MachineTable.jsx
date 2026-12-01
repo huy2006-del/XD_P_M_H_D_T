@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   MapPin,
   Edit,
@@ -7,6 +8,7 @@ import {
   DoorClosed,
   Activity,
   AlertTriangle,
+  Grid3X3,
 } from 'lucide-react';
 import StatusBadge from './StatusBadge';
 
@@ -136,6 +138,12 @@ export const MachineTable = ({ machines, handleOpenModal, onOpenMonitor }) => {
                     >
                       <Activity className="w-3.5 h-3.5" /> Giám sát
                     </button>
+                    <Link
+                      to={`/admin/machines/${machine.id}/slots`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    >
+                      <Grid3X3 className="w-3.5 h-3.5" /> Khay hàng
+                    </Link>
                     <button
                       onClick={() => handleOpenModal(machine)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-gray-700 hover:bg-gray-100 border border-gray-200"

@@ -1,5 +1,6 @@
 
 import { useState, type FormEvent } from "react";
+import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import { login, USE_MOCK_AUTH } from "./authService";
 import { useAuthStore } from "./authStore";
@@ -62,12 +63,15 @@ export default function LoginPage() {
         replace: true,
       });
     } catch (err: unknown) {
-      if (err instanceof Error) {
+      if (axios.isAxiosError<{ message?: string }>(err)) {
+        setError(
+          err.response?.data?.message ||
+            "Tên đăng nhập hoặc mật khẩu không chính xác."
+        );
+      } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError(
-          "Đăng nhập thất bại. Vui lòng thử lại."
-        );
+        setError("Đăng nhập thất bại. Vui lòng thử lại.");
       }
     } finally {
       setLoading(false);

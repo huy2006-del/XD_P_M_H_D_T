@@ -28,14 +28,25 @@ public class AuthController {
             summary = "Đăng nhập hệ thống lấy JWT Access Token",
             description = "**Role yêu cầu:** `PUBLIC` (Không cần token).\n\n" +
                     "**Gateway Route:** `POST http://localhost:8080/api/v1/auth/login`\n\n" +
-                    "**Tài khoản mặc định:** `admin` / `Admin@123` (Role ADMIN) hoặc `operator1` / `Operator@123` (Role OPERATOR)."
+                    "**Tài khoản mặc định:** `admin` / `admin123` (Role ADMIN) hoặc `operator` / `operator123` (Role OPERATOR)."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Đăng nhập thành công, trả về accessToken (hạn 24h) và thông tin user"),
+            @ApiResponse(responseCode = "200", description = "Đăng nhập thành công, trả về token và thông tin user"),
             @ApiResponse(responseCode = "400", description = "Thiếu username hoặc password"),
             @ApiResponse(responseCode = "401", description = "Sai tên đăng nhập hoặc mật khẩu, hoặc tài khoản đã bị vô hiệu hóa")
     })
     public ResponseEntity<LoginResponse> login(@RequestBody @Valid LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @GetMapping("/me")
+    @Operation(
+            summary = "Lấy thông tin tài khoản đang đăng nhập từ JWT",
+            description = "**Role yêu cầu:** Đã đăng nhập (`ADMIN` hoặc `OPERATOR`).\n\n" +
+                    "**Gateway Route:** `GET http://localhost:8080/api/v1/auth/me`"
+    )
+    public ResponseEntity<LoginResponse.UserProfileDto> me(
+            org.springframework.security.core.Authentication authentication) {
+        return ResponseEntity.ok(authService.getCurrentUser(authentication.getName()));
     }
 }

@@ -118,14 +118,21 @@ public class TelemetryServiceImpl implements TelemetryService {
         }
         MachineStatus previousStatus = machine.getStatus();
         if (previousStatus == MachineStatus.OFFLINE) {
+            SimulatorModeRequest currentMode = simulationModes.get(machineId);
+            if (currentMode != null && currentMode.mode() == SimulationMode.OFFLINE) {
+                simulationModes.put(machineId, new SimulatorModeRequest(SimulationMode.NORMAL, null, null, false));
+            }
             assertRecoveryReady(machine);
         }
         machine.togglePower();
         VendingMachine saved = vendingMachineRepository.save(machine);
-        simulationModes.put(machineId, new SimulatorModeRequest(
-                machine.getStatus() == MachineStatus.OFFLINE ? SimulationMode.OFFLINE : SimulationMode.NORMAL,
-                null, null, false));
+        SimulationMode nextMode = machine.getStatus() == MachineStatus.OFFLINE
+                ? SimulationMode.OFFLINE : SimulationMode.NORMAL;
+        simulationModes.put(machineId, new SimulatorModeRequest(nextMode, null, null, false));
         machineStatusPublisher.publish(saved, simulatedAtEpochMs);
+        if (nextMode == SimulationMode.NORMAL) {
+            captureForMode(saved, new SimulatorModeRequest(SimulationMode.NORMAL, null, null, true), simulatedAtEpochMs);
+        }
     }
 
     @Override
@@ -168,7 +175,10 @@ public class TelemetryServiceImpl implements TelemetryService {
                 .orElseThrow(() -> new BusinessRuleException(
                         "Không thể mở lại máy khi chưa có telemetry mới để xác nhận trạng thái ổn định."));
         if (latest.getSensorStatus() == SensorStatus.ERROR
-                || latest.getConnectionStatus() == ConnectionStatus.OFFLINE
+                || (latest.getConnectionStatus() == ConnectionStatus.OFFLINE
+                    && machine.getStatus() != MachineStatus.OFFLINE
+                    && machine.getStatus() != MachineStatus.OUT_OF_ORDER
+                    && machine.getStatus() != MachineStatus.MAINTENANCE)
                 || latest.getDoorStatus() == DoorStatus.OPEN
                 || latest.getTemperature() == null
                 || !Double.isFinite(latest.getTemperature())

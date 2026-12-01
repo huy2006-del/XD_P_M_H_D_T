@@ -7,6 +7,7 @@ import lombok.experimental.FieldDefaults;
 
 @Data
 @NoArgsConstructor
+@AllArgsConstructor
 @Builder
 @FieldDefaults(level = AccessLevel.PRIVATE)
 public class UserCreationRequest {
@@ -21,6 +22,8 @@ public class UserCreationRequest {
 
     @Email(message = "Email invalid")
     String email;
+
+    String role;
 
     public UserCreationRequest(String username, String password, String firstName, String lastName, String email) {
         this.username = username;

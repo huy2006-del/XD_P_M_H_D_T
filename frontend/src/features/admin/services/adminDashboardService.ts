@@ -403,4 +403,26 @@ export const adminDashboardService = {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   },
+
+  exportRevenuePdf: async (from?: string, to?: string): Promise<void> => {
+    const response = await axiosInstance.get<Blob>('/api/v1/reports/export-pdf', {
+      params: {
+        ...(from ? { from } : {}),
+        ...(to ? { to } : {}),
+      },
+      responseType: 'blob',
+    });
+
+    const blob = new Blob([response.data], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    const suffix =
+      from && to ? `${from}_to_${to}` : new Date().toISOString().slice(0, 10);
+    link.setAttribute('download', `Bao_Cao_Don_Hang_${suffix}.pdf`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+  },
 };

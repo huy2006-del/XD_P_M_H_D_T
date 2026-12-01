@@ -181,4 +181,16 @@ class TelemetryServiceImplTest {
 
         telemetryService.assertRecoveryReady(machine);
     }
+
+    @Test
+    void recoveryPassesForOfflineMachineWhenLatestLogHasValidTemperatureAndClosedDoor() {
+        machine.changeStatus(MachineStatus.OFFLINE);
+        when(alertRepository.existsByMachineIdAndStatusNot(1L,
+                com.example.app.entity.AlertStatus.RESOLVED)).thenReturn(false);
+        when(logRepository.findTopByMachineIdOrderByRecordedAtDescIdDesc(1L)).thenReturn(Optional.of(
+                new TemperatureLog(machine, 4.2, 85.0, DoorStatus.CLOSED,
+                        ConnectionStatus.OFFLINE, SensorStatus.OK, null, java.time.LocalDateTime.now())));
+
+        telemetryService.assertRecoveryReady(machine);
+    }
 }
