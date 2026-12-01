@@ -475,27 +475,44 @@ export const ColdChainMonitorPage: React.FC = () => {
     }
   };
 
-  const handleToggleDoorSimulation = () => {
-    if (simulatedDoorOpenSince !== null) {
-      setSimulatedDoorOpenSince(null);
-      toast.success('Đã tắt chế độ mô phỏng cửa mở.');
-    } else {
-      setSimulatedDoorOpenSince(Date.now());
-      toast.warning(
-        'Đang bật mô phỏng Cửa mở trên FE (Backend SimulatorController chưa có endpoint cửa).'
-      );
+  const handleToggleDoorSimulation = async () => {
+    try {
+      setSimulating(true);
+      if (simulatedDoorOpenSince !== null) {
+        await axiosInstance.post(`/api/v1/simulator/machines/${machineId}/reset`);
+        setSimulatedDoorOpenSince(null);
+        toast.success('Đã reset chế độ mô phỏng cửa về NORMAL.');
+      } else {
+        await axiosInstance.post(`/api/v1/simulator/machines/${machineId}/door-open`);
+        setSimulatedDoorOpenSince(Date.now());
+        toast.warning('Đã kích hoạt sự cố Cửa mở (DOOR_OPEN) trên Backend Simulator.');
+      }
+      await Promise.all([fetchMachinesAndDetail(), fetchHistory(), fetchAlerts()]);
+    } catch (err) {
+      console.error('Lỗi kích hoạt mô phỏng cửa mở:', err);
+    } finally {
+      setSimulating(false);
     }
   };
 
-  const handleToggleSensorFaultSimulation = () => {
+  const handleToggleSensorFaultSimulation = async () => {
     const next = !simulatedSensorFault;
-    setSimulatedSensorFault(next);
-    if (next) {
-      toast.error(
-        'Đang bật mô phỏng Lỗi cảm biến trên FE (Backend SimulatorController chưa có endpoint sensor-fault).'
-      );
-    } else {
-      toast.success('Đã khôi phục trạng thái cảm biến về dữ liệu thật.');
+    try {
+      setSimulating(true);
+      if (next) {
+        await axiosInstance.post(`/api/v1/simulator/machines/${machineId}/sensor-error`);
+        setSimulatedSensorFault(true);
+        toast.error('Đã kích hoạt Lỗi cảm biến (SENSOR_ERROR) trên Backend Simulator.');
+      } else {
+        await axiosInstance.post(`/api/v1/simulator/machines/${machineId}/reset`);
+        setSimulatedSensorFault(false);
+        toast.success('Đã khôi phục cảm biến về chế độ NORMAL.');
+      }
+      await Promise.all([fetchMachinesAndDetail(), fetchHistory(), fetchAlerts()]);
+    } catch (err) {
+      console.error('Lỗi kích hoạt mô phỏng lỗi cảm biến:', err);
+    } finally {
+      setSimulating(false);
     }
   };
 

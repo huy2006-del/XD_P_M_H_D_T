@@ -44,4 +44,21 @@ public class ReportController {
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(csvBytes);
     }
+
+    @GetMapping("/export-pdf")
+    public ResponseEntity<byte[]> exportPdf(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long machineId) {
+
+        byte[] pdfBytes = reportService.exportOrderPdf(from, to, machineId);
+        String filename = String.format("orders_report_%s_to_%s.pdf",
+                from != null ? from : "start",
+                to != null ? to : LocalDate.now());
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdfBytes);
+    }
 }

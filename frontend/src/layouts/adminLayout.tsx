@@ -20,6 +20,7 @@ import {
   FileWarning,   // Icon cho Báo cáo Hư Hỏng
   ClipboardList,
   Thermometer,
+  Users,
 } from "lucide-react";
 
 import Breadcrumb from "../shared/components/Breadcrumb";
@@ -72,6 +73,11 @@ const menuItems = [
     label: "Lịch Sử Thao Tác",
     path: "/admin/audit-logs",
     icon: ClipboardList,
+  },
+  {
+    label: "Người dùng",
+    path: "/admin/users",
+    icon: Users,
   },
 ];
 

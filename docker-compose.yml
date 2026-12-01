@@ -101,6 +101,7 @@ services:
       discovery-server:
         condition: service_healthy
     environment:
+      TZ: Asia/Ho_Chi_Minh
       SERVER_PORT: 8081
       DB_URL: jdbc:postgresql://postgres:5432/freshvend_identity
       DB_USERNAME: ${POSTGRES_USER:-freshvend_user}
@@ -136,6 +137,7 @@ services:
       discovery-server:
         condition: service_healthy
     environment:
+      TZ: Asia/Ho_Chi_Minh
       SERVER_PORT: 8082
       REDIS_HOST: redis
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8081}
@@ -174,6 +176,7 @@ services:
       discovery-server:
         condition: service_healthy
     environment:
+      TZ: Asia/Ho_Chi_Minh
       SERVER_PORT: 8083
       DB_URL: jdbc:postgresql://postgres:5432/freshvend_machine_db
       DB_USERNAME: ${POSTGRES_USER:-freshvend_user}

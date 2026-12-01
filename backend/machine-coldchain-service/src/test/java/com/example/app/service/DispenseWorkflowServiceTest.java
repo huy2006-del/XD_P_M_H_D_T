@@ -70,6 +70,7 @@ class DispenseWorkflowServiceTest {
         assertNotNull(operation.getRefundVoucherCode());
         assertTrue(operation.getRefundVoucherCode().startsWith("REFUND_VOUCHER_ORD-"));
         assertEquals("JAMMED", result.notification().status());
+        assertEquals("A1", result.notification().slotCode());
         assertEquals("MOTOR_JAM", result.alert().alertType());
     }
 

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import {
   Cpu,
   MapPin,
@@ -89,18 +90,24 @@ export const MachineGrid = ({ machines, handleOpenModal, onOpenMonitor }) => {
             </div>
           </div>
 
-          <div className="border-t border-gray-100 bg-gray-50/50 p-3 grid grid-cols-2 gap-2">
+          <div className="border-t border-gray-100 bg-gray-50/50 p-3 grid grid-cols-3 gap-2">
             <button
               onClick={() => onOpenMonitor(machine)}
               className="py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors"
             >
               Giám sát
             </button>
+            <Link
+              to={`/admin/machines/${machine.id}/slots`}
+              className="py-2 text-xs font-semibold text-center text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors"
+            >
+              Khay hàng
+            </Link>
             <button
               onClick={() => handleOpenModal(machine)}
               className="py-2 text-xs font-semibold text-gray-700 bg-white border border-gray-200 hover:bg-gray-100 rounded-lg transition-colors"
             >
-              Chi tiết / Sửa
+              Chi tiết
             </button>
           </div>
         </div>

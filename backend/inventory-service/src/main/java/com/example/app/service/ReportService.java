@@ -9,8 +9,21 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.lowagie.text.Document;
+import com.lowagie.text.Element;
+import com.lowagie.text.Font;
+import com.lowagie.text.FontFactory;
+import com.lowagie.text.PageSize;
+import com.lowagie.text.Paragraph;
+import com.lowagie.text.Phrase;
+import com.lowagie.text.pdf.PdfPCell;
+import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfWriter;
+import java.awt.Color;
+import java.io.ByteArrayOutputStream;
 import java.io.StringWriter;
 import java.math.BigDecimal;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -162,6 +175,86 @@ public class ReportService {
         }
 
         return writer.toString();
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportOrderPdf(LocalDate fromDate, LocalDate toDate, Long machineId) {
+        LocalDateTime from = (fromDate != null) ? fromDate.atStartOfDay() : LocalDate.now().minusDays(30).atStartOfDay();
+        LocalDateTime to = (toDate != null) ? toDate.atTime(LocalTime.MAX) : LocalDateTime.now();
+
+        List<Order> orders = machineId != null
+                ? orderRepository.findByMachineIdAndCreatedAtBetweenOrderByCreatedAtDesc(machineId, from, to)
+                : orderRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(from, to);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        Document document = new Document(PageSize.A4.rotate(), 24, 24, 28, 28);
+        PdfWriter.getInstance(document, out);
+        document.open();
+
+        Font titleFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 16, new Color(16, 185, 129));
+        Font subFont = FontFactory.getFont(FontFactory.HELVETICA, 10, Color.DARK_GRAY);
+        Font headerFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.WHITE);
+        Font cellFont = FontFactory.getFont(FontFactory.HELVETICA, 9, Color.BLACK);
+
+        Paragraph title = new Paragraph("FRESHVEND - BAO CAO DOANH THU & DON HANG", titleFont);
+        title.setAlignment(Element.ALIGN_CENTER);
+        document.add(title);
+
+        DateTimeFormatter dateFmt = DateTimeFormatter.ofPattern("yyyy-MM-dd");
+        Paragraph period = new Paragraph(
+                String.format("Ky bao cao: %s den %s | Tong so don: %d",
+                        from.toLocalDate().format(dateFmt),
+                        to.toLocalDate().format(dateFmt),
+                        orders.size()),
+                subFont);
+        period.setAlignment(Element.ALIGN_CENTER);
+        period.setSpacingAfter(14f);
+        document.add(period);
+
+        PdfPTable table = new PdfPTable(new float[]{2.2f, 1.0f, 1.6f, 1.4f, 1.6f, 1.6f, 2.2f});
+        table.setWidthPercentage(100);
+
+        String[] headers = {"Ma Don Hang", "May", "Tong Tien (VND)", "Phuong Thuc", "Thanh Toan", "Nha Hang", "Ngay Tao"};
+        for (String h : headers) {
+            PdfPCell cell = new PdfPCell(new Phrase(h, headerFont));
+            cell.setBackgroundColor(new Color(15, 23, 42));
+            cell.setPadding(6f);
+            table.addCell(cell);
+        }
+
+        DateTimeFormatter formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        BigDecimal totalPaid = BigDecimal.ZERO;
+        for (Order order : orders) {
+            if (order.getPaymentStatus() == com.example.app.entity.PaymentStatus.SUCCESS
+                    && order.getDispenseStatus() != com.example.app.entity.DispenseStatus.JAMMED
+                    && order.getTotalAmount() != null) {
+                totalPaid = totalPaid.add(order.getTotalAmount());
+            }
+            table.addCell(new PdfPCell(new Phrase(toAscii(order.getOrderCode()), cellFont)));
+            table.addCell(new PdfPCell(new Phrase(order.getMachineId() != null ? String.valueOf(order.getMachineId()) : "", cellFont)));
+            table.addCell(new PdfPCell(new Phrase(order.getTotalAmount() != null ? order.getTotalAmount().toPlainString() : "0", cellFont)));
+            table.addCell(new PdfPCell(new Phrase(order.getPaymentMethod() != null ? order.getPaymentMethod().name() : "", cellFont)));
+            table.addCell(new PdfPCell(new Phrase(order.getPaymentStatus() != null ? order.getPaymentStatus().name() : "", cellFont)));
+            table.addCell(new PdfPCell(new Phrase(order.getDispenseStatus() != null ? order.getDispenseStatus().name() : "", cellFont)));
+            table.addCell(new PdfPCell(new Phrase(order.getCreatedAt() != null ? order.getCreatedAt().format(formatter) : "", cellFont)));
+        }
+
+        document.add(table);
+
+        Paragraph summary = new Paragraph(
+                "Tong doanh thu hop le (SUCCESS & khong JAMMED): " + totalPaid.toPlainString() + " VND",
+                FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, Color.BLACK));
+        summary.setSpacingBefore(12f);
+        document.add(summary);
+
+        document.close();
+        return out.toByteArray();
+    }
+
+    private String toAscii(String input) {
+        if (input == null) return "";
+        String normalized = Normalizer.normalize(input, Normalizer.Form.NFD);
+        return normalized.replaceAll("\\p{M}", "").replace('đ', 'd').replace('Đ', 'D');
     }
 
     private double round2(double value) {

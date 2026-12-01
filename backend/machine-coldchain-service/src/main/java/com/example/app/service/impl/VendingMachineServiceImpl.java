@@ -23,6 +23,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -128,6 +129,7 @@ public class VendingMachineServiceImpl implements VendingMachineService {
         MachineStatus previousStatus = machine.getStatus();
         if (status == MachineStatus.ONLINE && previousStatus != MachineStatus.ONLINE) {
             telemetryService.assertRecoveryReady(machine);
+            machine.updateLastPingAt(LocalDateTime.now());
         }
         machine.changeStatus(status);
         VendingMachine saved = machineRepository.save(machine);

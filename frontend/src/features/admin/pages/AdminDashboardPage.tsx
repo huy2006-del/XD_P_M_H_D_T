@@ -125,6 +125,20 @@ export const AdminDashboardPage: React.FC = () => {
     }
   };
 
+  const handleExportPdf = async () => {
+    try {
+      setIsExporting(true);
+      await adminDashboardService.exportRevenuePdf(data?.fromDate, data?.toDate);
+      toast.success(
+        `Đã xuất PDF đơn hàng (${data?.fromDate ?? 'đầu kỳ'} → ${data?.toDate ?? 'hôm nay'}).`
+      );
+    } catch {
+      toast.error('Không thể tải báo cáo PDF từ /api/v1/reports/export-pdf.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   // 8.16: Thống kê đội máy từ cùng nguồn /api/v1/machines với FleetDashboard
   const fleetStats = useMemo(() => {
     const list = data?.machines ?? [];
@@ -300,6 +314,16 @@ export const AdminDashboardPage: React.FC = () => {
           >
             <Download className="w-4 h-4" />
             {isExporting ? 'Đang xuất...' : `Xuất CSV (${rangeDays} ngày)`}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleExportPdf()}
+            disabled={isExporting}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-bold text-white bg-slate-800 hover:bg-slate-900 disabled:opacity-50 shadow-sm"
+          >
+            <Download className="w-4 h-4" />
+            {isExporting ? 'Đang xuất...' : `Xuất PDF (${rangeDays} ngày)`}
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCircle2, Eye, RefreshCw, Wifi, WifiOff } from 'lucide-react';
-import { toast, Toaster } from 'sonner';
+import { toast } from 'sonner';
 import { useWebSocketSubscription } from '../../shared/realtime/useWebSocketSubscription';
 import type { AlertItem, MachineStatusValue } from '../alerts/alertService';
 import { alertService } from '../alerts/alertService';
@@ -109,7 +109,6 @@ export const NotificationBell: React.FC = () => {
 
   return (
     <div className="relative">
-      <Toaster position="top-right" richColors />
 
       <button
         onClick={() => setIsOpen((prev) => !prev)}

@@ -10,6 +10,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.server.ResponseStatusException;
 
 @ControllerAdvice
 public class GlobalExceptionHandler {
@@ -55,6 +56,15 @@ public class GlobalExceptionHandler {
         apiResponse.setMessage(enumKey);
 
         return ResponseEntity.badRequest().body(apiResponse);
+    }
+
+    @ExceptionHandler(value = ResponseStatusException.class)
+    public ResponseEntity<ApiResponse<Object>> handlingResponseStatusException(ResponseStatusException exception) {
+        ApiResponse<Object> apiResponse = new ApiResponse<>();
+        apiResponse.setCode(exception.getStatusCode().value());
+        apiResponse.setMessage(exception.getReason() != null ? exception.getReason() : "Request error");
+
+        return ResponseEntity.status(exception.getStatusCode()).body(apiResponse);
     }
 
     // 5. Bắt các lỗi RuntimeException chung

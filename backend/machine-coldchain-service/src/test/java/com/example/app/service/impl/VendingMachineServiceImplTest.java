@@ -57,6 +57,7 @@ class VendingMachineServiceImplTest {
         var response = service.updateStatus(1L, MachineStatus.ONLINE);
 
         assertEquals(MachineStatus.ONLINE.name(), response.status());
+        org.junit.jupiter.api.Assertions.assertNotNull(machine.getLastPingAt());
         verify(telemetryService).assertRecoveryReady(machine);
         verify(machineStatusPublisher).publish(machine);
         verify(auditLogClient).recordAuditLog(org.mockito.ArgumentMatchers.argThat(event ->

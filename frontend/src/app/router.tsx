@@ -23,6 +23,7 @@ import { RestockWizardPage } from "../features/restock/pages/RestockWizardPage";
 import { RestockHistoryPage } from "../features/restock/pages/RestockHistoryPage";
 import { OperatorMachinesPage } from "../features/slots/pages/OperatorMachinesPage";
 import { OperatorAlertsPage } from "../features/alerts/pages/OperatorAlertsPage";
+import { UserManagementPage } from "../features/users/pages/UserManagementPage";
 
 const FleetDashboard = lazy(
   () => import("../features/fleet/pages/FleetDashboard.jsx")
@@ -95,6 +96,10 @@ export const router = createBrowserRouter([
               {
                 path: "audit-logs",
                 element: <AuditLogsPage />,
+              },
+              {
+                path: "users",
+                element: <UserManagementPage />,
               },
               {
                 path: "machines",

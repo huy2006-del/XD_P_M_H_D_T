@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Wifi,
   WifiOff,
+  MapPin,
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -20,6 +21,7 @@ import QuickStats from '../components/QuickStats';
 import MachineTable from '../components/MachineTable';
 import MachineGrid from '../components/MachineGrid';
 import MachineModal from '../components/MachineModal';
+import { LocationModal } from '../components/LocationModal';
 
 const STALE_THRESHOLD_MS = 30_000;
 
@@ -132,6 +134,7 @@ export default function FleetDashboard() {
   );
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [editingMachine, setEditingMachine] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
@@ -506,6 +509,14 @@ export default function FleetDashboard() {
             </button>
 
             <button
+              onClick={() => setIsLocationModalOpen(true)}
+              className="flex items-center gap-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 px-4 py-2 rounded-lg transition-colors font-medium text-sm"
+            >
+              <MapPin className="w-4 h-4" />
+              Thêm địa điểm
+            </button>
+
+            <button
               onClick={() => void handleOpenModal()}
               className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg transition-colors font-medium text-sm shadow-sm"
             >
@@ -647,6 +658,12 @@ export default function FleetDashboard() {
         saving={saving}
         error={saveError}
         detailLoading={detailLoading}
+      />
+
+      <LocationModal
+        isOpen={isLocationModalOpen}
+        onClose={() => setIsLocationModalOpen(false)}
+        onCreated={() => void fetchFleetData()}
       />
     </div>
   );
