@@ -4,6 +4,7 @@ interface Props {
   isLocked: boolean;
   status?: string;
   machineName?: string;
+  canSwitchMachine?: boolean;
 }
 
 const getLockContent = (status?: string) => {
@@ -15,13 +16,6 @@ const getLockContent = (status?: string) => {
         description:
           'Thiết bị đang trong quá trình kiểm tra kỹ thuật hoặc nạp hàng. Hệ thống tạm khóa giao dịch mới để đảm bảo chất lượng phục vụ.',
       };
-    case 'OFFLINE':
-      return {
-        title: 'Máy tạm mất kết nối',
-        subtitle: 'Không thể nhận giao dịch',
-        description:
-          'Thiết bị hiện đang ngoại tuyến và chưa thể đồng bộ dữ liệu với máy chủ. Hệ thống tạm ngưng phục vụ cho đến khi kết nối ổn định trở lại.',
-      };
     default:
       return {
         title: 'Tạm ngưng phục vụ',
@@ -32,13 +26,18 @@ const getLockContent = (status?: string) => {
   }
 };
 
-export const FoodSafetyOverlay: React.FC<Props> = ({ isLocked, status, machineName }) => {
+export const FoodSafetyOverlay: React.FC<Props> = ({
+  isLocked,
+  status,
+  machineName,
+  canSwitchMachine = false,
+}) => {
   if (!isLocked) return null;
 
   const content = getLockContent(status);
 
   return (
-    <div className="absolute inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-900/95 text-white p-8 text-center transition-opacity duration-300">
+    <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-900/95 backdrop-blur-sm text-white p-8 text-center transition-opacity duration-300">
       <div className="mb-8 animate-bounce">
         {/* Biểu tượng cảnh báo */}
         <div className="bg-red-600 rounded-full p-6 shadow-[0_0_40px_rgba(220,38,38,0.6)]">
@@ -63,7 +62,11 @@ export const FoodSafetyOverlay: React.FC<Props> = ({ isLocked, status, machineNa
       <p className="text-xl md:text-2xl text-slate-300 max-w-4xl leading-relaxed font-medium">
         {content.description}
         <br />
-        <span className="text-white font-bold mt-4 inline-block">Xin vui lòng quay lại sau!</span>
+        <span className="text-white font-bold mt-4 inline-block">
+          {canSwitchMachine
+            ? 'Vui lòng chọn máy khác ở thanh phía trên hoặc quay lại sau!'
+            : 'Xin vui lòng quay lại sau!'}
+        </span>
       </p>
     </div>
   );

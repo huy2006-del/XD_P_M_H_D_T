@@ -155,15 +155,4 @@ export const kioskService = {
     const { data } = await publicAxios.get<BackendOrder>(`/api/v1/orders/${encodeURIComponent(orderId)}`);
     return mapOrder(data);
   },
-
-  async simulatePaymentWebhook(orderCode: string, amount: number, simulateJam = false): Promise<OrderResponse> {
-    const { data } = await publicAxios.post<BackendOrder>('/api/v1/payments/webhook', {
-      orderCode,
-      amount,
-      transactionNo: `SIM-${Date.now()}`,
-      responseCode: '00',
-      simulateJam,
-    });
-    return mapOrder(data);
-  },
 };
