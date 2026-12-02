@@ -12,6 +12,9 @@ interface Props {
 
 const POS_CATEGORIES = ['Trái cây'];
 const MACHINE_STATUSES = new Set(['ONLINE', 'OUT_OF_ORDER', 'OFFLINE', 'MAINTENANCE', 'ERROR']);
+const FOOD_SAFETY_LOCKED_STATUSES = new Set(['OUT_OF_ORDER', 'ERROR', 'MAINTENANCE']);
+const isMachineLocked = (status?: MachineStatusDTO | null): boolean =>
+  status != null && FOOD_SAFETY_LOCKED_STATUSES.has(status.status);
 const FALLBACK_PRODUCT_IMAGE =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' fill='%23f3f4f6'/%3E%3Ctext x='50%25' y='50%25' dominant-baseline='middle' text-anchor='middle' fill='%239ca3af' font-family='sans-serif' font-size='16'%3EFreshVend%3C/text%3E%3C/svg%3E";
 
@@ -27,8 +30,6 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   // --- STATE UI & TÌM KIẾM ---
   const [activeCategory, setActiveCategory] = useState('Trái cây');
   const [searchQuery, setSearchQuery] = useState('');
-  const [simulateJam, setSimulateJam] = useState(false);
-  const [simulatingPayment, setSimulatingPayment] = useState(false);
   
   // --- STATE GIỎ HÀNG ---
   // [FIX] Khai báo rõ generic Map<number, number> để đảm bảo an toàn kiểu TypeScript
@@ -38,7 +39,6 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   // --- STATE THANH TOÁN & HOÀN TẤT ---
   const [currentOrder, setCurrentOrder] = useState<OrderResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<'IDLE' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | 'DISPENSING' | 'JAMMED'>('IDLE');
-  const [paymentWebhookSent, setPaymentWebhookSent] = useState(false);
   const [dispensedSlotCode, setDispensedSlotCode] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -49,6 +49,8 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   const paymentStatusRef = useRef(paymentStatus);
   const processedDispenseOrderRef = useRef<string | null>(null);
   const processedInventoryEventsRef = useRef(new Set<string>());
+  const fetchRequestIdRef = useRef(0);
+  const slotSyncTimeoutsRef = useRef<Set<number>>(new Set());
 
   useEffect(() => {
     paymentStatusRef.current = paymentStatus;
@@ -74,6 +76,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
 
   // 1. Tải dữ liệu máy và hàng hóa
   const fetchMachineData = useCallback(async () => {
+    const requestId = ++fetchRequestIdRef.current;
     setLoading(true);
     setConnectionError(null);
     try {
@@ -82,20 +85,31 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
         kioskService.getMachineStatus(selectedMachineId),
         kioskService.getMachineSlots(selectedMachineId)
       ]);
+      if (requestId !== fetchRequestIdRef.current) return;
       setMachines(machineList);
       setMachineStatus(statusData);
       setSlots(slotsData);
     } catch (error: unknown) {
+      if (requestId !== fetchRequestIdRef.current) return;
       console.error('Lỗi kết nối Server:', error);
       setConnectionError('Không thể kết nối tới máy chủ FreshVend. Vui lòng kiểm tra API Gateway (cổng 8080).');
       setMachineStatus(null);
       setSlots([]);
     } finally {
-      setLoading(false);
+      if (requestId === fetchRequestIdRef.current) {
+        setLoading(false);
+      }
     }
   }, [selectedMachineId]);
 
-  useEffect(() => { fetchMachineData(); }, [fetchMachineData]);
+  useEffect(() => {
+    fetchMachineData();
+    const pendingTimeouts = slotSyncTimeoutsRef.current;
+    return () => {
+      pendingTimeouts.forEach((timeoutId) => window.clearTimeout(timeoutId));
+      pendingTimeouts.clear();
+    };
+  }, [fetchMachineData]);
 
   const machineStatusWs = useWebSocketSubscription<{
     id?: number;
@@ -134,6 +148,9 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       status,
       temperature: Number(payload.currentTemp ?? payload.temperature ?? previous?.temperature ?? 0),
     }));
+    setMachines((previous) =>
+      previous.map((m) => (m.id === (payload.id ?? payload.machineId ?? selectedMachineId) ? { ...m, status } : m))
+    );
   });
 
   useEffect(() => {
@@ -216,6 +233,46 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     }
   });
 
+  const applyDispenseInventoryUpdate = useCallback(
+    (
+      orderKey: string,
+      notification: {
+        slotId?: number | null;
+        quantity?: number | null;
+        lineItemId?: number | null;
+        eventId?: string | null;
+      }
+    ) => {
+      const inventoryEventKey = `${orderKey}:${notification.lineItemId ?? notification.eventId ?? notification.slotId}`;
+      if (processedInventoryEventsRef.current.has(inventoryEventKey)) return;
+
+      processedInventoryEventsRef.current.add(inventoryEventKey);
+      setSlots((previous) =>
+        previous.map((slot) =>
+          String(slot.slotId) === String(notification.slotId)
+            ? { ...slot, currentStock: Math.max(0, slot.currentStock - (notification.quantity ?? 1)) }
+            : slot
+        )
+      );
+      const targetMachineId = selectedMachineId;
+      const timeoutId = window.setTimeout(() => {
+        slotSyncTimeoutsRef.current.delete(timeoutId);
+        void kioskService
+          .getMachineSlots(targetMachineId)
+          .then((latestSlots) => {
+            if (targetMachineId === selectedMachineId) {
+              setSlots(latestSlots);
+            }
+          })
+          .catch((error) => {
+            console.warn('Không thể đồng bộ tồn kho sau khi nhả hàng:', error);
+          });
+      }, 750);
+      slotSyncTimeoutsRef.current.add(timeoutId);
+    },
+    [selectedMachineId]
+  );
+
   const dispenseWs = useWebSocketSubscription<{
     orderId?: string;
     status?: string;
@@ -260,36 +317,14 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
             setCurrentOrder(latest);
             if (latest.paymentStatus === 'SUCCESS' && (latest.dispenseStatus === 'DISPENSED' || latest.dispenseStatus === 'COMPLETED')) {
               processedDispenseOrderRef.current = orderKey;
-              const inventoryEventKey = `${orderKey}:${notification.lineItemId ?? notification.eventId ?? notification.slotId}`;
-              if (!processedInventoryEventsRef.current.has(inventoryEventKey)) {
-                processedInventoryEventsRef.current.add(inventoryEventKey);
-                setSlots((previous) => previous.map((slot) => String(slot.slotId) === String(notification.slotId)
-                  ? { ...slot, currentStock: Math.max(0, slot.currentStock - (notification.quantity ?? 1)) }
-                  : slot));
-                window.setTimeout(() => {
-                  void kioskService.getMachineSlots(selectedMachineId).then(setSlots).catch((error) => {
-                    console.warn('Không thể đồng bộ tồn kho sau khi nhả hàng:', error);
-                  });
-                }, 750);
-              }
+              applyDispenseInventoryUpdate(orderKey, notification);
               setResetTimer(5);
               setPaymentStatus('DISPENSING');
             }
           }).catch(() => {});
           return;
         }
-        const inventoryEventKey = `${orderKey}:${notification.lineItemId ?? notification.eventId ?? notification.slotId}`;
-        if (!processedInventoryEventsRef.current.has(inventoryEventKey)) {
-          processedInventoryEventsRef.current.add(inventoryEventKey);
-          setSlots((previous) => previous.map((slot) => String(slot.slotId) === String(notification.slotId)
-            ? { ...slot, currentStock: Math.max(0, slot.currentStock - (notification.quantity ?? 1)) }
-            : slot));
-          window.setTimeout(() => {
-            void kioskService.getMachineSlots(selectedMachineId).then(setSlots).catch((error) => {
-              console.warn('Không thể đồng bộ tồn kho sau khi nhả hàng:', error);
-            });
-          }, 750);
-        }
+        applyDispenseInventoryUpdate(orderKey, notification);
         if (currentState === 'DISPENSING') return;
         if (processedDispenseOrderRef.current === orderKey) return;
         processedDispenseOrderRef.current = orderKey;
@@ -335,8 +370,8 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
 
   // 3. NGHIỆP VỤ TẠO ĐƠN & THANH TOÁN
   const handleCheckout = async () => {
-    // [FIX] Bổ sung guard isProcessing tránh tạo trùng đơn hàng khi nhấn liên tiếp
-    if (cart.size === 0 || isProcessing) return;
+    // [FIX] Dùng chung rule khóa máy và chặn tạo trùng đơn hàng khi đang xử lý/giao dịch
+    if (cart.size === 0 || isProcessing || isMachineLocked(machineStatus) || paymentStatus !== 'IDLE') return;
     setIsProcessing(true);
     try {
       const payload: CreateOrderRequest = {
@@ -347,17 +382,20 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
           return [{ slotId, productId: slot.productId, slotNumber: slot.slotId, quantity, unitPrice: slot.price }];
         }),
       };
-      if (!payload.items.length) throw new Error('Giỏ hàng không còn sản phẩm hợp lệ.');
+      if (!payload.items.length) {
+        toast.error('Giỏ hàng không còn sản phẩm hợp lệ.');
+        return;
+      }
       const order = await kioskService.createOrder(payload);
       processedDispenseOrderRef.current = null;
       processedInventoryEventsRef.current.clear();
-      setPaymentWebhookSent(false);
       setCurrentOrder(order);
       setTimeLeft(60);
       setPaymentStatus('PENDING');
     } catch (error: unknown) {
       console.error(error);
-      toast.error('Không thể tạo đơn hàng. Vui lòng kiểm tra lại kết nối mạng.');
+      const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(apiMessage || 'Không thể tạo đơn hàng. Vui lòng kiểm tra lại kết nối mạng.');
     } finally {
       setIsProcessing(false);
     }
@@ -434,10 +472,9 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   }, [paymentStatus, timeLeft]);
 
   // HÀM RESET
-  const handleResetKiosk = useCallback((showReadyToast = false) => {
+  const clearTransactionState = useCallback(() => {
     setPaymentStatus('IDLE');
     setCurrentOrder(null);
-    setPaymentWebhookSent(false);
     setDispensedSlotCode(null);
     processedDispenseOrderRef.current = null;
     processedInventoryEventsRef.current.clear();
@@ -445,11 +482,24 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     // [FIX] Đưa đồng hồ về mặc định để tránh lệch trạng thái ở giao dịch tiếp theo
     setTimeLeft(60);
     setResetTimer(5);
+  }, []);
+
+  const handleResetKiosk = useCallback((showReadyToast = false) => {
+    clearTransactionState();
     if (showReadyToast) {
       toast.success('Giao dịch hoàn tất! Kiosk đã sẵn sàng phục vụ lượt tiếp theo.');
     }
     fetchMachineData(); 
-  }, [fetchMachineData]);
+  }, [clearTransactionState, fetchMachineData]);
+
+  const handleSelectMachine = useCallback(
+    (nextMachineId: number) => {
+      if (nextMachineId === selectedMachineId) return;
+      clearTransactionState();
+      setSelectedMachineId(nextMachineId);
+    },
+    [clearTransactionState, selectedMachineId]
+  );
 
   // 5. Xử lý màn hình Xuất hàng (Dispensing) sau khi SUCCESS
   useEffect(() => {
@@ -475,28 +525,10 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     }
   }, [paymentStatus, resetTimer, handleResetKiosk]);
 
-  const handleSimulatePayment = async () => {
-    if (!currentOrder || simulatingPayment || paymentWebhookSent || paymentStatus !== 'PENDING') return;
-    setSimulatingPayment(true);
-    try {
-      await kioskService.simulatePaymentWebhook(
-        currentOrder.orderCode,
-        currentOrder.totalAmount,
-        simulateJam
-      );
-      setPaymentWebhookSent(true);
-    } catch (error) {
-      console.error('Lỗi giả lập webhook thanh toán:', error);
-      toast.error('Không thể gửi tín hiệu thanh toán tới Backend.');
-    } finally {
-      setSimulatingPayment(false);
-    }
-  };
-
   // --- RENDER GIAO DIỆN ---
   if (loading) return <div className="h-screen w-full bg-white flex items-center justify-center"><RefreshCw className="animate-spin text-emerald-600 w-16 h-16"/></div>;
 
-  const isFoodSafetyLocked = machineStatus !== null && machineStatus.status !== 'ONLINE';
+  const isFoodSafetyLocked = isMachineLocked(machineStatus);
 
   // [FIX] Phòng vệ giá trị rỗng và khoảng trắng thừa khi tìm kiếm
   const normalizedQuery = searchQuery.trim().toLowerCase();
@@ -506,12 +538,6 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
 
   return (
     <div className="h-screen w-full bg-gray-100 flex overflow-hidden font-sans relative select-none">
-      <FoodSafetyOverlay
-        isLocked={isFoodSafetyLocked}
-        status={machineStatus?.status}
-        machineName={selectedMachine ? `${selectedMachine.name} (${selectedMachine.serialNumber})` : `Máy #${selectedMachineId}`}
-      />
-      
       {/* SIDEBAR DANH MỤC */}
       <aside className="w-48 bg-white border-r border-gray-200 flex flex-col items-center py-8 shadow-sm shrink-0 z-10">
         <h2 className="text-2xl font-black text-emerald-600 mb-10 tracking-tight px-2 text-center w-full">
@@ -542,10 +568,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
             <select
               aria-label="Chọn máy bán hàng"
               value={selectedMachineId}
-              onChange={(e) => {
-                setSelectedMachineId(Number(e.target.value));
-                setCart(new Map());
-              }}
+              onChange={(e) => handleSelectMachine(Number(e.target.value))}
               className="px-3 py-2.5 bg-gray-100 border border-gray-200 rounded-xl text-sm font-bold text-gray-700"
             >
               {machines.length === 0 ? (
@@ -553,23 +576,14 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
               ) : (
                 machines.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.name} ({m.serialNumber})
+                    {m.name} ({m.serialNumber}){m.status && m.status !== 'ONLINE' ? ` — ${m.status}` : ''}
                   </option>
                 ))
               )}
             </select>
-            <label className="flex items-center gap-2 text-xs font-bold text-amber-700 bg-amber-50 border border-amber-200 px-3 py-2 rounded-xl cursor-pointer">
-              <input
-                type="checkbox"
-                checked={simulateJam}
-                onChange={(e) => setSimulateJam(e.target.checked)}
-                className="rounded border-amber-300 text-amber-600"
-              />
-              <span>Bật giả lập kẹt động cơ</span>
-            </label>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 bg-emerald-500 rounded-full animate-pulse"></div>
-              <span className="font-bold text-gray-600 text-lg">{machineStatus?.temperature?.toFixed(1) || '4.5'}°C</span>
+              <span className="font-bold text-gray-600 text-lg">{machineStatus?.temperature?.toFixed(1) ?? '4.5'}°C</span>
             </div>
             <button
               type="button"
@@ -595,7 +609,14 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
           </div>
         </header>
         
-        <div className="flex-1 overflow-y-auto p-8 custom-scrollbar pb-32">
+        <div className="flex-1 relative overflow-hidden flex flex-col">
+          <FoodSafetyOverlay
+            isLocked={isFoodSafetyLocked}
+            status={machineStatus?.status}
+            machineName={selectedMachine ? `${selectedMachine.name} (${selectedMachine.serialNumber})` : `Máy #${selectedMachineId}`}
+            canSwitchMachine={machines.length > 1}
+          />
+          <div className="flex-1 overflow-y-auto p-8 custom-scrollbar pb-32">
           {connectionError ? (
             <div className="w-full max-w-lg mx-auto mt-16 bg-red-50 border border-red-200 rounded-2xl p-6 text-center space-y-4">
               <p className="text-red-700 font-bold text-lg">{connectionError}</p>
@@ -609,6 +630,8 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
             </div>
           ) : slots.length === 0 ? (
              <div className="w-full text-center text-gray-400 mt-20 text-xl font-medium">Chưa có sản phẩm nào được tải từ máy chủ.</div>
+          ) : filteredSlots.length === 0 ? (
+             <div className="w-full text-center text-gray-400 mt-20 text-xl font-medium">Không tìm thấy sản phẩm phù hợp với từ khóa "{searchQuery.trim()}".</div>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-6">
               {filteredSlots.map(slot => {
@@ -640,6 +663,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
               })}
             </div>
           )}
+          </div>
         </div>
       </main>
 
@@ -654,7 +678,7 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
           )}
         </div>
         
-        <div className="flex-1 overflow-y-auto bg-gray-50 p-4 custom-scrollbar">
+        <div className={`flex-1 overflow-y-auto bg-gray-50 p-4 custom-scrollbar ${isFoodSafetyLocked ? 'pointer-events-none opacity-50' : ''}`}>
           {cart.size === 0 ? (
              <div className="h-full flex flex-col items-center justify-center text-gray-300 space-y-4">
                <ShoppingCart className="w-24 h-24 opacity-50" />
@@ -720,20 +744,6 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
                 </div>
 
                 <div className="space-y-3">
-                  <button
-                    type="button"
-                    onClick={() => void handleSimulatePayment()}
-                    disabled={simulatingPayment || paymentWebhookSent}
-                    className="w-full py-4 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-lg rounded-2xl shadow-md transition-colors"
-                  >
-                    {simulatingPayment
-                      ? 'Đang xác nhận thanh toán...'
-                      : paymentWebhookSent
-                        ? 'Đã gửi xác nhận thanh toán — Đang chờ xử lý...'
-                      : simulateJam
-                        ? '⚡ Xác nhận Đã Chuyển Khoản (Test Kẹt Motor → DLQ)'
-                        : '⚡ Xác nhận Đã Chuyển Khoản (Demo Webhook)'}
-                  </button>
                   <button onClick={() => handleResetKiosk()} className="w-full py-3.5 bg-gray-100 text-gray-600 font-bold text-lg rounded-2xl hover:bg-gray-200 transition-colors">
                     Hủy giao dịch
                   </button>
