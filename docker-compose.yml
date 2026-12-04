@@ -144,7 +144,7 @@ services:
     environment:
       SERVER_PORT: 8082
       REDIS_HOST: redis
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8081}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8081,https://xd-p-m-h-d-t-frontend.vercel.app,https://xd-p-m-h-d-t-frontend-git-main-xdpmhdt.vercel.app}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random secret of at least 32 bytes}
       APP_UPLOAD_DIR: /uploads/products
       DB_URL: jdbc:postgresql://postgres:5432/freshvend_inventory
@@ -238,7 +238,7 @@ services:
       SERVER_PORT: 8080
       EUREKA_SERVER_URL: http://discovery-server:8761/eureka/
       EUREKA_INSTANCE_PREFER_IP_ADDRESS: "true"
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8081}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://localhost:8081,https://xd-p-m-h-d-t-frontend.vercel.app,https://xd-p-m-h-d-t-frontend-git-main-xdpmhdt.vercel.app}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a random secret of at least 32 bytes}
       INTERNAL_GATEWAY_SECRET: ${INTERNAL_GATEWAY_SECRET:-FV_INTERNAL_GATEWAY_SECRET_2026}
     healthcheck:
