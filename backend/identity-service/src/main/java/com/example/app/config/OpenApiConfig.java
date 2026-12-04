@@ -27,9 +27,7 @@ public class OpenApiConfig {
                                 
                                 **Quy tắc gọi API:**
                                 - Luôn chọn Server **API Gateway (`http://localhost:8080`)** khi test trên Swagger. Gọi trực tiếp port `8081` sẽ bị chặn (`403 Forbidden`).
-                                - Tài khoản seed mặc định:
-                                  + `admin` / `admin123` (Role: **ADMIN**)
-                                  + `operator` / `operator123` (Role: **OPERATOR**)
+                                - Dùng tài khoản đã lưu trong hệ thống hoặc tài khoản được khởi tạo từ biến môi trường.
                                 - Đăng nhập tại `POST /api/v1/auth/login` -> copy `token` -> bấm nút **Authorize** góc phải trên và dán token vào.
                                 """))
                 .servers(List.of(

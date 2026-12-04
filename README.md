@@ -7,59 +7,101 @@ The backend modules are Eureka discovery, Spring Cloud Gateway, identity,
 inventory, and machine/cold-chain. Spring Boot, Spring Cloud, SpringDoc OpenAPI,
 and JJWT versions are managed by `backend/pom.xml`.
 
-## Run the whole project with Docker Compose (9 containers)
+## Chạy toàn bộ FreshVend bằng Docker
 
-Install Java 17+, Maven, and start Docker Desktop. Open a PowerShell terminal
-at the repository root (`C:\XD_P_M_H_D_T`).
-
-**Step 1 — Build backend JAR packages:**
+Khởi động Docker Desktop, rồi mở PowerShell trong thư mục gốc của dự án.
+Docker tự build Java, Maven và frontend từ mã nguồn.
 
 ```powershell
-Set-Location backend
-.\mvnw.cmd clean package -DskipTests
-Set-Location ..
-
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\Initialize-DockerEnv.ps1
+docker compose up -d --build --wait
 ```
 
-To rebuild a single updated service without rebuilding everything, run
-`.\mvnw.cmd clean package -pl <module-name> -DskipTests` and then
-`docker compose restart <service-name>`.
+Mở [FreshVend](http://localhost:5173) hoặc [Kiosk](http://localhost:5173/kiosk-simulator).
+Với dữ liệu mới, tên đăng nhập và mật khẩu ban đầu nằm trong các dòng
+`FRESHVEND_ADMIN_*` và `FRESHVEND_OPERATOR_*` của `.env`. Với database cũ, tiếp tục
+dùng tài khoản cũ. Các biến này chỉ tạo tài khoản khi tên đăng nhập chưa tồn tại.
 
-**Step 2 — Start all 9 containers (`postgres`, `redis`, `rabbitmq`, `discovery-server`, `api-gateway`, `identity-service`, `inventory-service`, `machine-coldchain-service`, `frontend`):**
+API Gateway ở `http://localhost:8080`, Eureka ở `http://localhost:8761`,
+RabbitMQ Management ở `http://localhost:15672` và Swagger của ba dịch vụ
+ở cổng `8081`, `8082`, `8083` qua đường dẫn `/swagger-ui/index.html`.
 
-Set the shared `JWT_SECRET` before running Compose. Keep the same value across
-restarts to preserve existing sessions.
+Dùng `stop` để tắt hệ thống và `up` để mở lại sau khi khởi động Docker Desktop.
 
 ```powershell
-$jwtBytes = [byte[]]::new(48)
-$jwtRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$jwtRandom.GetBytes($jwtBytes)
-$jwtRandom.Dispose()
-$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
-docker compose up -d
-
+docker compose stop
+# Sau khi mở lại Docker Desktop
+docker compose up -d --wait
 ```
 
-* Frontend Web App: `http://localhost:5173` (Kiosk Simulator: `http://localhost:5173/kiosk-simulator`)
-* API Gateway: `http://localhost:8080`
-* Eureka Service Registry: `http://localhost:8761`
-* RabbitMQ Management UI: `http://localhost:15672` (`guest` / `guest`)
-* Swagger UI (`identity-service`): `http://localhost:8081/swagger-ui/index.html`
-* Swagger UI (`inventory-service`): `http://localhost:8082/swagger-ui/index.html`
-* Swagger UI (`machine-coldchain-service`): `http://localhost:8083/swagger-ui/index.html`
+Nếu đã chạy `docker compose down` hoặc vừa cập nhật mã nguồn, có thể chạy lại
+`docker compose up -d --build --wait`. Giữ file `.env` và các Docker volume
+để dùng lại tài khoản, database, ảnh sản phẩm và hàng đợi.
+Tuỳ chọn `docker compose down -v` xóa các volume của dự án.
 
-When testing protected endpoints in Swagger UI, select `http://localhost:8080`
-under **Servers**, log in at `POST /api/v1/auth/login` (`admin` / `admin123`),
-copy `token`, and paste it into **Authorize**.
+Kiểm tra trạng thái bằng `docker compose ps` và xem log của gateway bằng
+`docker compose logs --tail=100 api-gateway`.
 
-Stop all containers from the repository root:
+## Deploy Vercel và Docker
+
+Vercel phục vụ frontend từ thư mục `frontend`. Docker Compose chạy backend
+Spring, Eureka, PostgreSQL, Redis và RabbitMQ trên máy chủ luôn bật.
+Frontend kết nối trực tiếp tới HTTPS của API Gateway để REST, ảnh và SockJS
+dùng chung một địa chỉ. Cổng của database và các dịch vụ nội bộ chỉ bind vào
+loopback trên máy chạy Docker.
+
+Trong Vercel, dùng các môi trường có sẵn của dự án. `Development` dùng
+`VITE_API_BASE_URL=http://localhost:8080` với dự án Compose mặc định.
+`Preview` và `Production` dùng `VITE_API_BASE_URL` trỏ tới API Gateway HTTPS
+truy cập được từ Internet. Sau khi lưu biến trên Vercel, deploy lại môi trường
+tương ứng để Vite đóng gói URL mới.
+
+1. Trên máy chạy Docker, đặt `CORS_ALLOWED_ORIGINS` trong `.env` thành URL frontend
+   Vercel chính xác, có thể kèm `http://localhost:5173,http://127.0.0.1:5173` nếu cũng
+   dùng frontend Docker. Dùng dấu phẩy giữa các URL. Khởi động Compose.
+2. Đưa API Gateway ở `http://127.0.0.1:8080` ra một tên miền HTTPS cố định qua
+   reverse proxy hỗ trợ WebSocket hoặc [Cloudflare Tunnel](https://developers.cloudflare.com/tunnel/get-started/).
+3. Khi import bằng GitHub trên Vercel, chọn Root Directory `frontend`, Framework
+   `Vite` và đặt biến production `VITE_API_BASE_URL` thành URL HTTPS của gateway.
+   Frontend suy ra SockJS từ URL đó. Redeploy frontend sau khi đổi biến.
+   Có thể dùng các lệnh dưới đây để deploy trực tiếp từ CLI.
 
 ```powershell
-docker compose down
-
+npx.cmd vercel link --cwd frontend --scope chitoan10a2-9881 --project freshvend-xdpmhdt
+npx.cmd vercel deploy --cwd frontend --scope chitoan10a2-9881 --prod --build-env VITE_API_BASE_URL=https://api.example.com
 ```
 
-`docker compose down -v` also deletes the database data volume.
+Stack `freshvend` dùng các volume PostgreSQL, ảnh sản phẩm và RabbitMQ của dự án.
+Với dữ liệu đã có, đặt `FRESHVEND_SEED_DATA=false` và
+`FRESHVEND_AUTO_SIMULATE_TELEMETRY=false` trong `.env` để tắt seed và mô phỏng
+telemetry định kỳ. Cấu hình này giữ các tài khoản đã lưu.
+
+Để bật Cloudflare Quick Tunnel, chạy cùng dự án Compose với profile `public`.
+Tunnel chuyển HTTPS về API Gateway. PostgreSQL, RabbitMQ, Redis và các dịch vụ
+Java giữ các cổng nội bộ như ở cấu hình chạy cục bộ.
+
+```powershell
+docker compose --profile public up -d --build --wait
+docker compose --profile public logs --tail 35 cloudflare-tunnel
+```
+
+Sau khi tunnel cấp URL mới, lưu URL đó vào đúng môi trường Vercel rồi deploy lại.
+Thay `https://url-moi.trycloudflare.com` bằng URL trong log.
+
+```powershell
+$apiUrl = 'https://url-moi.trycloudflare.com'
+npx.cmd vercel env add VITE_API_BASE_URL --environment 'production,preview' --value $apiUrl --force --yes --cwd frontend --scope chitoan10a2-9881
+npx.cmd vercel deploy --prod --yes --cwd frontend --scope chitoan10a2-9881
+```
+
+Nếu dùng Preview, deploy thêm một lần với `vercel deploy` bỏ cờ `--prod`, rồi
+gắn URL deployment mới vào `freshvend-xdpmhdt-preview.vercel.app` bằng
+`vercel alias set`. Preview cần phiên đăng nhập Vercel và dùng chung dữ liệu
+dự án với Production.
+
+Để tắt toàn bộ và giữ dữ liệu, chạy `docker compose --profile public stop`.
+Cloudflare Quick Tunnel cấp URL tạm thời. Khi máy Docker tắt, các chức năng
+cần backend sẽ ngừng. Khi bật lại, cập nhật Vercel nếu URL đổi.
 
 ## Run the whole project (Windows PowerShell — Local Dev)
 
@@ -68,7 +110,7 @@ PowerShell terminals at the repository root (`C:\XD_P_M_H_D_T`).
 
 **Terminal 1 — PostgreSQL, Redis & RabbitMQ:**
 
-Set `JWT_SECRET` in this terminal using the Compose setup above.
+Initialize the repository-root `.env` using the Compose setup above.
 
 ```powershell
 docker compose up -d postgres redis rabbitmq
@@ -76,6 +118,11 @@ docker compose up -d postgres redis rabbitmq
 ```
 
 **Terminals 2–6 — backend services (start discovery first):**
+
+Set `DB_PASSWORD` from the repository-root `.env` value for `POSTGRES_PASSWORD`
+in each terminal that runs identity, inventory or machine/cold-chain directly.
+Set the shared `JWT_SECRET` and `INTERNAL_GATEWAY_SECRET` from the same `.env`
+where applicable. Spring processes started outside Compose read their shell environment.
 
 ```powershell
 Set-Location backend
@@ -126,8 +173,9 @@ npm ci
 
 Then start the frontend. By default it uses the real API through the gateway at
 `http://localhost:8080`; make sure `identity-service` is running and registered
-with Eureka before signing in. On first startup, it seeds `admin` / `admin123`
-and `operator` / `operator123`.
+with Eureka before signing in. Use the accounts already stored in PostgreSQL.
+To initialize accounts in a fresh database, pass the `FRESHVEND_ADMIN_*` and
+`FRESHVEND_OPERATOR_*` variables from `.env` to the identity service.
 
 ```powershell
 npm run dev
@@ -135,8 +183,6 @@ npm run dev
 ```
 
 Open the Vite URL printed in the terminal (normally `http://localhost:5173`).
-For frontend-only development without the backend, set
-`$env:VITE_USE_MOCK_AUTH = "true"` before starting Vite to use mock login.
 Directly access the Kiosk routing: http://localhost:5173/kiosk-simulator
 
 Stop each running server with `Ctrl+C`. Stop PostgreSQL and RabbitMQ from the repository root:

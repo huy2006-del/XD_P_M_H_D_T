@@ -31,12 +31,15 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
     @Value("${internal.gateway.secret}")
     private String internalGatewaySecret;
 
+    @Value("${PUBLIC_PAYMENT_WEBHOOK_ENABLED:true}")
+    private boolean publicPaymentWebhookEnabled;
+
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/v1/auth/login",
-            "/api/v1/auth/refresh",
-            "/api/v1/auth/machine-token",
-            "/api/v1/payments/webhook"
+            "/api/v1/auth/refresh"
     );
+    private static final String MACHINE_TOKEN_PATH = "/api/v1/auth/machine-token";
+    private static final String PAYMENT_WEBHOOK_PATH = "/api/v1/payments/webhook";
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
@@ -96,7 +99,8 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isPublicEndpoint(String path, HttpMethod method) {
-        if (PUBLIC_PATHS.stream().anyMatch(path::startsWith)) {
+        if (method == HttpMethod.POST && (PUBLIC_PATHS.contains(path) ||
+                (publicPaymentWebhookEnabled && PAYMENT_WEBHOOK_PATH.equals(path)))) {
             return true;
         }
 
@@ -125,6 +129,10 @@ public class JwtAuthGatewayFilter implements GlobalFilter, Ordered {
     }
 
     private boolean isAdminOnlyEndpoint(String path, HttpMethod method) {
+        if (MACHINE_TOKEN_PATH.equals(path) || PAYMENT_WEBHOOK_PATH.equals(path)) {
+            return true;
+        }
+
         // Các nhóm API cấm tuyệt đối OPERATOR truy cập dưới mọi method
         if (path.startsWith("/api/v1/users") ||
             path.startsWith("/api/v1/analytics") ||

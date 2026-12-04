@@ -64,10 +64,16 @@ export default function LoginPage() {
       });
     } catch (err: unknown) {
       if (axios.isAxiosError<{ message?: string }>(err)) {
-        setError(
-          err.response?.data?.message ||
-            "Tên đăng nhập hoặc mật khẩu không chính xác."
-        );
+        if (!err.response || err.response.status >= 500) {
+          setError("Không thể kết nối máy chủ đăng nhập. Vui lòng thử lại sau.");
+        } else {
+          setError(
+            err.response.data?.message ||
+              (err.response.status === 401
+                ? "Tên đăng nhập hoặc mật khẩu không chính xác."
+                : "Đăng nhập thất bại. Vui lòng thử lại.")
+          );
+        }
       } else if (err instanceof Error) {
         setError(err.message);
       } else {

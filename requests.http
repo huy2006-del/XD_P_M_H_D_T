@@ -42,7 +42,7 @@ Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "admin123"
+  "password": "{{adminPassword}}"
 }
 
 ### 2.2. Đăng nhập tài khoản Operator
@@ -51,7 +51,7 @@ Content-Type: application/json
 
 {
   "username": "operator",
-  "password": "operator123"
+  "password": "{{operatorPassword}}"
 }
 
 ### 2.3. Lấy danh sách tất cả người dùng trong hệ thống

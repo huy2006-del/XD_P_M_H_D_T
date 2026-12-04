@@ -10,12 +10,15 @@ import io.jsonwebtoken.Claims;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.experimental.FieldDefaults;
+import lombok.experimental.NonFinal;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -29,7 +32,16 @@ public class AuthService {
     JwtTokenProvider jwtTokenProvider;
     AuditLogService auditLogService;
 
+    @NonFinal
+    @Value("${FRESHVEND_ALLOWED_LOGIN_USERS:}")
+    List<String> allowedLoginUsers = List.of();
+
     public LoginResponse login(LoginRequest request) {
+        if (!allowedLoginUsers.isEmpty() && !allowedLoginUsers.contains(request.getUsername())) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED, "Tên đăng nhập hoặc mật khẩu không chính xác");
+        }
+
         User user = userRepository.findByUsername(request.getUsername())
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Tên đăng nhập hoặc mật khẩu không chính xác"));
@@ -90,6 +102,9 @@ public class AuthService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không tồn tại"));
+        if (!allowedLoginUsers.isEmpty() && !allowedLoginUsers.contains(user.getUsername())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Tài khoản không được phép đăng nhập");
+        }
 
         String role = user.getRole() != null ? user.getRole() : "OPERATOR";
         String newToken = jwtTokenProvider.generateToken(user.getId(), user.getUsername(), role);

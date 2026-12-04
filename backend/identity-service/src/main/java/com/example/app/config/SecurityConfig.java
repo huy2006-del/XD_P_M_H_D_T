@@ -32,8 +32,8 @@ public class SecurityConfig {
                         // Mở đường dẫn Swagger UI & OpenAPI JSON (bao gồm cả đường dẫn gốc /v3/api-docs)
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/webjars/**").permitAll()
 
-                        // 1. Public Auth endpoints (chỉ mở login/refresh/machine-token, khóa /auth/me)
-                        .requestMatchers("/api/v1/auth/login", "/api/v1/auth/refresh", "/api/v1/auth/machine-token").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers("/api/v1/auth/machine-token").hasRole("ADMIN")
                         .requestMatchers("/api/v1/auth/me", "/api/v1/auth/logout").authenticated()
 
                         // 2. Admin-Only endpoints

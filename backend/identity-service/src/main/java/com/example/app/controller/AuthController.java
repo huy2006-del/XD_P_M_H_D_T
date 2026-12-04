@@ -31,7 +31,7 @@ public class AuthController {
             summary = "Đăng nhập hệ thống lấy JWT Access Token",
             description = "**Role yêu cầu:** `PUBLIC` (Không cần token).\n\n" +
                     "**Gateway Route:** `POST http://localhost:8080/api/v1/auth/login`\n\n" +
-                    "**Tài khoản mặc định:** `admin` / `admin123` (Role ADMIN) hoặc `operator` / `operator123` (Role OPERATOR)."
+                    "Dùng tài khoản đã lưu trong hệ thống hoặc tài khoản được khởi tạo từ biến môi trường."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Đăng nhập thành công, trả về token và thông tin user"),
@@ -78,7 +78,7 @@ public class AuthController {
     @PostMapping("/machine-token")
     @Operation(
             summary = "Cấp phát JWT Token dài hạn (30 ngày) cho thiết bị máy bán hàng",
-            description = "**Role yêu cầu:** `PUBLIC`.\n\n" +
+            description = "**Role yêu cầu:** `ADMIN`.\n\n" +
                     "**Gateway Route:** `POST http://localhost:8080/api/v1/auth/machine-token`\n\n" +
                     "**Body mẫu:** `{\"machineId\": \"1\", \"machineCode\": \"MC-LANDMARK-01\"}`"
     )

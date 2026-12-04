@@ -11,6 +11,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+.vercel/
 
 # TypeScript build cache
 *.tsbuildinfo

@@ -20,6 +20,12 @@ spring:
           uri: lb:ws://machine-coldchain-service
           predicates:
             - Path=/ws-freshvend/**
+            - Header=Upgrade, (?i)websocket
+
+        - id: machine-sockjs
+          uri: lb://machine-coldchain-service
+          predicates:
+            - Path=/ws-freshvend/**
 
         - id: coldchain-report
           uri: lb://machine-coldchain-service
