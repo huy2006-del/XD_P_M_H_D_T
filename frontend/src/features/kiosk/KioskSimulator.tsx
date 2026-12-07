@@ -2,9 +2,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { ShoppingCart, X, CheckCircle, RefreshCw, Search, Plus, Minus, Trash2, Tag, CreditCard, PackageOpen, Maximize2, Minimize2, Wifi, WifiOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { kioskService, type MachineSummaryDTO } from './services/kioskService';
-import type { MachineSlotDTO, OrderResponse, MachineStatusDTO, CreateOrderRequest } from './types/kiosk';
+import type { MachineSlotDTO, OrderResponse, MachineStatusDTO, CreateOrderRequest, PaymentAccountDTO } from './types/kiosk';
 import { useWebSocketSubscription } from '../../shared/realtime/useWebSocketSubscription';
 import { FoodSafetyOverlay } from './components/FoodSafetyOverlay';
+import { VietQRPendingPanel } from './components/VietQRPendingPanel';
 
 interface Props {
   machineId?: number;
@@ -37,8 +38,11 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   const [isProcessing, setIsProcessing] = useState(false);
   
   // --- STATE THANH TOÁN & HOÀN TẤT ---
+  const [activePaymentAccount, setActivePaymentAccount] = useState<PaymentAccountDTO | null>(null);
   const [currentOrder, setCurrentOrder] = useState<OrderResponse | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<'IDLE' | 'PENDING' | 'SUCCESS' | 'FAILED' | 'EXPIRED' | 'DISPENSING' | 'JAMMED'>('IDLE');
+  const [isConfirmingPayment, setIsConfirmingPayment] = useState(false);
+  const [paymentWebhookSent, setPaymentWebhookSent] = useState(false);
   const [dispensedSlotCode, setDispensedSlotCode] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -80,15 +84,17 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
     setLoading(true);
     setConnectionError(null);
     try {
-      const [machineList, statusData, slotsData] = await Promise.all([
+      const [machineList, statusData, slotsData, paymentAccountData] = await Promise.all([
         kioskService.getMachines().catch(() => []),
         kioskService.getMachineStatus(selectedMachineId),
-        kioskService.getMachineSlots(selectedMachineId)
+        kioskService.getMachineSlots(selectedMachineId),
+        kioskService.getActivePaymentAccount().catch(() => null),
       ]);
       if (requestId !== fetchRequestIdRef.current) return;
       setMachines(machineList);
       setMachineStatus(statusData);
       setSlots(slotsData);
+      setActivePaymentAccount(paymentAccountData);
     } catch (error: unknown) {
       if (requestId !== fetchRequestIdRef.current) return;
       console.error('Lỗi kết nối Server:', error);
@@ -389,6 +395,8 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       const order = await kioskService.createOrder(payload);
       processedDispenseOrderRef.current = null;
       processedInventoryEventsRef.current.clear();
+      setIsConfirmingPayment(false);
+      setPaymentWebhookSent(false);
       setCurrentOrder(order);
       setTimeLeft(60);
       setPaymentStatus('PENDING');
@@ -398,6 +406,42 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
       toast.error(apiMessage || 'Không thể tạo đơn hàng. Vui lòng kiểm tra lại kết nối mạng.');
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  const handleConfirmPayment = async () => {
+    if (!currentOrder || isConfirmingPayment || paymentWebhookSent || paymentStatus !== 'PENDING') return;
+    setIsConfirmingPayment(true);
+    try {
+      const updatedOrder = await kioskService.simulatePaymentWebhook(
+        currentOrder.orderCode,
+        currentOrder.totalAmount,
+        false
+      );
+      setPaymentWebhookSent(true);
+      setCurrentOrder(updatedOrder);
+      if (updatedOrder.dispenseStatus === 'JAMMED') {
+        processedDispenseOrderRef.current = updatedOrder.orderCode || updatedOrder.orderId;
+        setPaymentStatus('JAMMED');
+      } else if (
+        updatedOrder.paymentStatus === 'SUCCESS' &&
+        (updatedOrder.dispenseStatus === 'COMPLETED' || updatedOrder.dispenseStatus === 'DISPENSED')
+      ) {
+        processedDispenseOrderRef.current = updatedOrder.orderCode || updatedOrder.orderId;
+        setResetTimer(5);
+        setPaymentStatus('DISPENSING');
+      } else if (updatedOrder.paymentStatus === 'SUCCESS') {
+        setPaymentStatus('SUCCESS');
+      } else if (updatedOrder.paymentStatus === 'FAILED') {
+        setPaymentStatus('FAILED');
+      }
+      toast.success('Đã xác nhận thanh toán thành công!');
+    } catch (error: unknown) {
+      console.error('Lỗi xác nhận thanh toán:', error);
+      const apiMessage = (error as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(apiMessage || 'Không thể xác nhận thanh toán. Vui lòng thử lại.');
+    } finally {
+      setIsConfirmingPayment(false);
     }
   };
 
@@ -475,6 +519,8 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
   const clearTransactionState = useCallback(() => {
     setPaymentStatus('IDLE');
     setCurrentOrder(null);
+    setIsConfirmingPayment(false);
+    setPaymentWebhookSent(false);
     setDispensedSlotCode(null);
     processedDispenseOrderRef.current = null;
     processedInventoryEventsRef.current.clear();
@@ -728,27 +774,15 @@ export default function KioskSimulator({ machineId: initialMachineId = 1 }: Prop
           <div className="bg-white p-12 rounded-[2rem] w-full max-w-xl shadow-2xl text-center relative overflow-hidden">
             
             {paymentStatus === 'PENDING' && currentOrder && (
-              <>
-                <div className="absolute top-0 left-0 right-0 h-3 bg-emerald-500"></div>
-                <h2 className="text-3xl font-black text-gray-800 mb-2">Thanh Toán VietQR</h2>
-                <p className="text-gray-500 font-medium mb-8 text-lg">Mã đơn: <span className="font-bold text-gray-800">{currentOrder.orderCode}</span></p>
-                
-                <div className="bg-white p-4 rounded-3xl inline-block mb-6 border-2 border-dashed border-emerald-200 shadow-sm">
-                  <img src={currentOrder.qrCodeUrl} className="w-64 h-64 object-contain rounded-2xl" alt="VietQR" />
-                </div>
-                
-                <p className="text-5xl font-black text-emerald-600 mb-6">{currentOrder.totalAmount.toLocaleString('vi-VN')} đ</p>
-                <div className="flex items-center justify-center gap-3 text-orange-500 font-bold mb-6 bg-orange-50 py-3 rounded-xl text-lg">
-                  <RefreshCw className="w-6 h-6 animate-spin" />
-                  Chờ thanh toán ({Math.floor(timeLeft / 60)}:{(timeLeft % 60).toString().padStart(2, '0')})
-                </div>
-
-                <div className="space-y-3">
-                  <button onClick={() => handleResetKiosk()} className="w-full py-3.5 bg-gray-100 text-gray-600 font-bold text-lg rounded-2xl hover:bg-gray-200 transition-colors">
-                    Hủy giao dịch
-                  </button>
-                </div>
-              </>
+              <VietQRPendingPanel
+                order={currentOrder}
+                paymentAccount={activePaymentAccount}
+                timeLeft={timeLeft}
+                isConfirmingPayment={isConfirmingPayment}
+                paymentWebhookSent={paymentWebhookSent}
+                onConfirmPayment={() => void handleConfirmPayment()}
+                onCancel={() => handleResetKiosk()}
+              />
             )}
 
             {paymentStatus === 'SUCCESS' && (
