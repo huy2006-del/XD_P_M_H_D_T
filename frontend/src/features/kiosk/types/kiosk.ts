@@ -76,3 +76,15 @@ export interface OrderResponse {
   refundVoucherCode?: string | null;
   expiresAt: string;
 }
+
+// 5. DTO Tài khoản thanh toán đang hoạt động
+export interface PaymentAccountDTO {
+  id?: number;
+  accountCode: string;
+  bankId: string;
+  accountNo: string;
+  maskedAccountNo?: string;
+  accountName: string;
+  paymentMethod: string;
+  active: boolean;
+}
