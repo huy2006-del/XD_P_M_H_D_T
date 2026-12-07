@@ -1,5 +1,5 @@
 import { API_BASE_URL, publicAxios } from '../../../shared/api/axiosInstance';
-import type { MachineSlotDTO, MachineStatusDTO, CreateOrderRequest, OrderResponse } from '../types/kiosk';
+import type { MachineSlotDTO, MachineStatusDTO, CreateOrderRequest, OrderResponse, PaymentAccountDTO } from '../types/kiosk';
 
 const resolveAssetUrl = (url?: string | null): string | undefined => {
   if (!url) return undefined;
@@ -110,7 +110,7 @@ export const kioskService = {
       // [FIX] Kết hợp tồn kho, mã sản phẩm và trạng thái vật lý của khay từ backend
       let currentStock = 0;
       if (physicalStock > 0 && price > 0 && slot.productId != null && slot.productActive !== false
-          && !UNAVAILABLE_SLOT_STATUSES.has(backendSlotStatus)) {
+        && !UNAVAILABLE_SLOT_STATUSES.has(backendSlotStatus)) {
         try {
           const { data: inventory } = await publicAxios.get<{ sellableQuantity: number }>(
             `/api/v1/slots/${slot.slotId}/inventory?view=summary`
@@ -153,6 +153,26 @@ export const kioskService = {
   async getOrderStatus(orderId: string): Promise<OrderResponse> {
     // [FIX] Mã hóa path param orderId để tránh lỗi URL khi orderId chứa ký tự đặc biệt
     const { data } = await publicAxios.get<BackendOrder>(`/api/v1/orders/${encodeURIComponent(orderId)}`);
+    return mapOrder(data);
+  },
+
+  async getActivePaymentAccount(): Promise<PaymentAccountDTO | null> {
+    try {
+      const { data } = await publicAxios.get<PaymentAccountDTO>('/api/v1/payments/accounts/active');
+      return data ?? null;
+    } catch {
+      return null;
+    }
+  },
+
+  async simulatePaymentWebhook(orderCode: string, amount: number, simulateJam = false): Promise<OrderResponse> {
+    const { data } = await publicAxios.post<BackendOrder>('/api/v1/payments/webhook', {
+      orderCode,
+      amount,
+      transactionNo: `SIM-${Date.now()}`,
+      responseCode: '00',
+      simulateJam,
+    });
     return mapOrder(data);
   },
 };
