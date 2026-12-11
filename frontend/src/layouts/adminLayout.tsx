@@ -30,7 +30,7 @@ import "./managementLayout.css";
 
 const menuItems = [
   {
-    label: "Dashboard",
+    label: "Tổng Quan",
     path: "/admin/dashboard",
     icon: LayoutDashboard,
   },
@@ -40,12 +40,12 @@ const menuItems = [
     icon: Thermometer,
   },
   {
-    label: "Orders",
+    label: "Đơn Hàng",
     path: "/admin/orders",
     icon: ShoppingCart,
   },
   {
-    label: "Products",
+    label: "Sản Phẩm",
     path: "/admin/products",
     icon: Package,
   },
@@ -60,7 +60,7 @@ const menuItems = [
     icon: ArrowDownToLine,
   },
   {
-    label: "Machines",
+    label: "Máy Bán Hàng",
     path: "/admin/machines",
     icon: Monitor,
   },
@@ -87,7 +87,6 @@ export default function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const user = useAuthStore((state) => state.userProfile);
   const logout = useAuthStore((state) => state.logout);
 
   useEffect(() => {
@@ -198,14 +197,8 @@ export default function AdminLayout() {
 
           <div className="fv-user-info" style={{ display: "flex", alignItems: "center", gap: "12px" }}>
             <NotificationBell />
-            <span className="fv-user-avatar">
-              {user?.username?.charAt(0).toUpperCase() ?? "A"}
-            </span>
-            <span className="fv-user-name">
-              {user?.username ?? "Admin"}
-            </span>
             <span className="fv-role-badge">
-              {user?.role ?? "ADMIN"}
+              Quản lý
             </span>
           </div>
         </header>

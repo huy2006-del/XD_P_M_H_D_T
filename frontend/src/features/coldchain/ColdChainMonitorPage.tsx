@@ -435,15 +435,6 @@ export const ColdChainMonitorPage: React.FC = () => {
     [dataPoints]
   );
 
-  const historyCount = useMemo(
-    () => validChartPoints.filter((p) => p.source !== 'REALTIME').length,
-    [validChartPoints]
-  );
-  const realtimeCount = useMemo(
-    () => validChartPoints.filter((p) => p.source === 'REALTIME').length,
-    [validChartPoints]
-  );
-
   const handleSimulateTemp = async (temp: number, label: string) => {
     try {
       setSimulating(true);
@@ -555,23 +546,23 @@ export const ColdChainMonitorPage: React.FC = () => {
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
-            <h1 className="text-xl md:text-2xl font-bold text-gray-900">
+            <h1 className="text-2xl font-bold text-gray-900">
               Giám sát chuỗi lạnh Realtime
             </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700 inline-flex items-center gap-1">
-              <Activity className="w-3 h-3" /> REST API + STOMP WebSocket
+            <span className="px-3 py-1 rounded-full text-xs font-semibold bg-blue-100 text-blue-700 inline-flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5" /> REST API + STOMP WebSocket
             </span>
           </div>
-          <p className="text-xs text-gray-500">
+          <p className="text-sm text-gray-500">
             Nhận telemetry định kỳ từ VirtualIoTSimulator (10s/lần) và cảnh báo tức thời qua Spring WebSocket (/ws-freshvend).
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto">
           <select
             value={machineId}
             onChange={(e) => navigate(`/admin/machines/${e.target.value}/coldchain`)}
-            className="px-3 py-2 border border-gray-200 rounded-xl text-xs font-medium focus:ring-2 focus:ring-blue-500 bg-white flex-1 md:flex-none"
+            className="px-3.5 py-2 border border-gray-200 rounded-xl text-sm font-medium focus:ring-2 focus:ring-blue-500 bg-white flex-1 md:flex-none"
           >
             {machines.length === 0 ? (
               <option value={machineId}>Máy #{machineId}</option>
@@ -591,9 +582,9 @@ export const ColdChainMonitorPage: React.FC = () => {
               void fetchAlerts();
             }}
             disabled={loadingTelemetry}
-            className="inline-flex items-center gap-1.5 px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-xs font-semibold text-gray-700"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-gray-100 hover:bg-gray-200 rounded-xl text-sm font-semibold text-gray-700"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loadingTelemetry ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`w-4 h-4 ${loadingTelemetry ? 'animate-spin' : ''}`} />
             Tải lại
           </button>
         </div>
@@ -603,71 +594,68 @@ export const ColdChainMonitorPage: React.FC = () => {
       <div className="bg-slate-900 p-4 rounded-2xl text-white flex flex-col gap-3 shadow-sm">
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-3">
           <div>
-            <span className="text-xs font-bold text-amber-400 uppercase tracking-wider block">
-              Điều khiển Simulator (/api/v1/simulator/machines/{machineId})
+            <span className="text-sm font-bold text-amber-400 uppercase tracking-wider block">
+              Điều khiển Simulator
             </span>
-            <p className="text-xs text-slate-300 mt-0.5">
-              Nhiệt độ &amp; Nguồn gọi trực tiếp Backend Simulator; Cửa mở &amp; Lỗi cảm biến đang mô phỏng phía FE (sẵn sàng nối khi BE3 mở endpoint).
-            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             onClick={() => void handleSimulateTemp(9.5, 'Cảnh báo nhiệt cao')}
             disabled={simulating}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl"
+            className="flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl"
           >
-            <Zap className="w-3.5 h-3.5" /> Tăng 9.5°C (Warning)
+            <Zap className="w-4 h-4" /> Tăng 9.5°C (Warning)
           </button>
 
           <button
             onClick={() => void handleSimulateTemp(12.8, 'Sốc nhiệt khẩn cấp')}
             disabled={simulating}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl"
+            className="flex items-center gap-1.5 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl"
           >
-            <Zap className="w-3.5 h-3.5" /> Sốc nhiệt 12.8°C (Critical)
+            <Zap className="w-4 h-4" /> Sốc nhiệt 12.8°C (Critical)
           </button>
 
           <button
             onClick={() => void handleSimulateTemp(4.2, 'Hạ nhiệt an toàn')}
             disabled={simulating}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold rounded-xl"
+            className="flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-semibold rounded-xl"
           >
-            <Snowflake className="w-3.5 h-3.5" /> Hạ về 4.2°C
+            <Snowflake className="w-4 h-4" /> Hạ về 4.2°C
           </button>
 
           <button
             onClick={() => void handleTogglePower()}
             disabled={simulating}
-            className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white text-xs font-bold rounded-xl"
+            className="flex items-center gap-1.5 px-4 py-2 bg-slate-700 hover:bg-slate-600 disabled:opacity-50 text-white text-sm font-semibold rounded-xl"
           >
-            <Power className="w-3.5 h-3.5" /> Bật/Tắt nguồn
+            <Power className="w-4 h-4" /> Bật/Tắt nguồn
           </button>
 
           <div className="h-6 w-px bg-slate-700 hidden sm:block mx-1" />
 
           <button
             onClick={handleToggleDoorSimulation}
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-colors ${
+            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-colors ${
               simulatedDoorOpenSince !== null
                 ? 'bg-orange-500 hover:bg-orange-600 text-white ring-2 ring-orange-300'
                 : 'bg-slate-800 hover:bg-slate-700 text-orange-300 border border-orange-500/40'
             }`}
           >
-            <DoorOpen className="w-3.5 h-3.5" />
+            <DoorOpen className="w-4 h-4" />
             {simulatedDoorOpenSince !== null ? 'Đóng cửa (Đang mở)' : 'Giả lập Cửa mở'}
           </button>
 
           <button
             onClick={handleToggleSensorFaultSimulation}
-            className={`flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl transition-colors ${
+            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-semibold rounded-xl transition-colors ${
               simulatedSensorFault
                 ? 'bg-purple-600 hover:bg-purple-700 text-white ring-2 ring-purple-300'
                 : 'bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/40'
             }`}
           >
-            <Cpu className="w-3.5 h-3.5" />
+            <Cpu className="w-4 h-4" />
             {simulatedSensorFault ? 'Khôi phục cảm biến' : 'Giả lập Lỗi cảm biến'}
           </button>
         </div>
@@ -706,14 +694,11 @@ export const ColdChainMonitorPage: React.FC = () => {
 
       <ColdChainRealtimeChart
         data={validChartPoints}
-        machineId={machineId}
         machineName={displayName}
         minThreshold={minThreshold}
         maxThreshold={maxThreshold}
         criticalThreshold={CRITICAL_TEMP_THRESHOLD}
         freshness={freshness}
-        historyCount={historyCount}
-        realtimeCount={realtimeCount}
       />
 
       <MachineAlertsPanel
