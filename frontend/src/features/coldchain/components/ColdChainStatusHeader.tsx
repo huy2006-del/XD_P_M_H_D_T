@@ -257,7 +257,7 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
 
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg md:text-xl font-black tracking-tight">
+              <h2 className="text-xl md:text-2xl font-extrabold tracking-tight">
                 {status === 'SENSOR_ERROR' && `LỖI CẢM BIẾN CHUỖI LẠNH (${machineName})`}
                 {status === 'NO_DATA' && `CHƯA CÓ TELEMETRY (${machineName})`}
                 {status === 'SAFE' && `BUỒNG LẠNH AN TOÀN (${machineName})`}
@@ -297,7 +297,7 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
               )}
             </div>
 
-            <p className="text-sm opacity-85">
+            <p className="text-sm md:text-[15px] leading-relaxed opacity-90">
               {status === 'SENSOR_ERROR' &&
                 (sensorFaultMessage ||
                   'Không đọc được tín hiệu hợp lệ từ cảm biến nhiệt độ/độ ẩm. Cần kiểm tra đầu dò phần cứng trước khi tiếp tục bán hàng.')}
@@ -321,7 +321,7 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
               </p>
             )}
 
-            <div className="flex flex-wrap items-center gap-4 text-xs text-gray-600 pt-0.5">
+            <div className="flex flex-wrap items-center gap-4 text-sm text-gray-600 pt-0.5">
               <span className="inline-flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5" />
                 Nhận gần nhất: <strong>{lastReceivedText}</strong>
@@ -339,9 +339,9 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
 
         <div className="flex items-center gap-4 bg-white/90 px-5 py-3 rounded-xl border border-gray-200/70 shadow-2xs self-stretch lg:self-auto justify-between lg:justify-end">
           <div className="text-right">
-            <span className="text-xs text-gray-500 font-medium block">Nhiệt độ</span>
+            <span className="text-xs md:text-sm text-gray-500 font-medium block">Nhiệt độ</span>
             <span
-              className={`text-2xl font-black font-mono ${
+              className={`text-2xl md:text-3xl font-extrabold font-mono ${
                 status === 'SENSOR_ERROR'
                   ? 'text-purple-700'
                   : status === 'NO_DATA'
@@ -364,9 +364,9 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
           <div className="h-8 w-px bg-gray-200" />
 
           <div className="text-right">
-            <span className="text-xs text-gray-500 font-medium block">Độ ẩm</span>
+            <span className="text-xs md:text-sm text-gray-500 font-medium block">Độ ẩm</span>
             <span
-              className={`text-2xl font-black font-mono ${
+              className={`text-2xl md:text-3xl font-extrabold font-mono ${
                 status === 'SENSOR_ERROR' ? 'text-purple-700' : 'text-cyan-600'
               }`}
             >
@@ -394,41 +394,41 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
       </div>
 
       {/* 3 thẻ trạng thái telemetry tách biệt: Kết nối máy | Cảm biến | Cửa tủ */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-        <div className={`p-3.5 rounded-xl border flex items-start gap-3 ${machineConnUi.className}`}>
-          <Server className="w-4 h-4 mt-0.5 shrink-0" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-sm">
+        <div className={`p-4 rounded-xl border flex items-start gap-3 ${machineConnUi.className}`}>
+          <Server className="w-5 h-5 mt-0.5 shrink-0" />
           <div>
-            <span className="text-[11px] uppercase tracking-wider opacity-75 block">
+            <span className="text-xs font-semibold uppercase tracking-wider opacity-75 block">
               Kết nối thiết bị
             </span>
-            <span className="font-bold text-sm block">{machineConnUi.label}</span>
-            <p className="text-[11px] opacity-85 mt-0.5">{machineConnUi.detail}</p>
+            <span className="font-bold text-base block mt-0.5">{machineConnUi.label}</span>
+            <p className="text-xs leading-relaxed opacity-85 mt-1">{machineConnUi.detail}</p>
           </div>
         </div>
 
-        <div className={`p-3.5 rounded-xl border flex items-start gap-3 ${sensorUi.className}`}>
-          <Cpu className="w-4 h-4 mt-0.5 shrink-0" />
+        <div className={`p-4 rounded-xl border flex items-start gap-3 ${sensorUi.className}`}>
+          <Cpu className="w-5 h-5 mt-0.5 shrink-0" />
           <div>
-            <span className="text-[11px] uppercase tracking-wider opacity-75 block">
+            <span className="text-xs font-semibold uppercase tracking-wider opacity-75 block">
               Trạng thái cảm biến
             </span>
-            <span className="font-bold text-sm block">{sensorUi.label}</span>
-            <p className="text-[11px] opacity-85 mt-0.5">{sensorUi.detail}</p>
+            <span className="font-bold text-base block mt-0.5">{sensorUi.label}</span>
+            <p className="text-xs leading-relaxed opacity-85 mt-1">{sensorUi.detail}</p>
           </div>
         </div>
 
-        <div className={`p-3.5 rounded-xl border flex items-start gap-3 ${doorCardStyle}`}>
+        <div className={`p-4 rounded-xl border flex items-start gap-3 ${doorCardStyle}`}>
           {doorState === 'OPEN' ? (
-            <DoorOpen className="w-4 h-4 mt-0.5 shrink-0" />
+            <DoorOpen className="w-5 h-5 mt-0.5 shrink-0" />
           ) : (
-            <DoorClosed className="w-4 h-4 mt-0.5 shrink-0" />
+            <DoorClosed className="w-5 h-5 mt-0.5 shrink-0" />
           )}
           <div>
-            <span className="text-[11px] uppercase tracking-wider opacity-75 block">
+            <span className="text-xs font-semibold uppercase tracking-wider opacity-75 block">
               Cảm biến cửa tủ {isDoorSimulated ? '(Mô phỏng FE)' : ''}
             </span>
-            <span className="font-bold text-sm block">{doorLabel}</span>
-            <p className="text-[11px] opacity-85 mt-0.5">
+            <span className="font-bold text-base block mt-0.5">{doorLabel}</span>
+            <p className="text-xs leading-relaxed opacity-85 mt-1">
               {doorState === 'OPEN'
                 ? 'Cửa đang mở — cần đóng kín để giữ nhiệt độ buồng lạnh.'
                 : doorState === 'CLOSED'
@@ -440,44 +440,44 @@ export const ColdChainStatusHeader: React.FC<Props> = ({
       </div>
 
       {/* 3 thẻ tóm tắt ngưỡng nhiệt */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-        <div className="bg-white p-3 rounded-xl border border-emerald-100 flex items-center gap-3">
-          <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
-            <ShieldCheck className="w-4 h-4" />
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-sm">
+        <div className="bg-white p-3.5 rounded-xl border border-emerald-100 flex items-center gap-3">
+          <div className="p-2.5 bg-emerald-50 text-emerald-600 rounded-lg">
+            <ShieldCheck className="w-5 h-5" />
           </div>
           <div>
-            <span className="font-bold text-gray-800">
+            <span className="font-bold text-sm text-gray-800 block">
               Dải chuẩn của máy: {minThreshold.toFixed(1)}°C – {maxThreshold.toFixed(1)}°C
             </span>
-            <p className="text-gray-500 text-[11px]">
+            <p className="text-gray-500 text-xs leading-relaxed mt-0.5">
               Lấy trực tiếp từ cấu hình tempMinThreshold / tempMaxThreshold ở Backend.
             </p>
           </div>
         </div>
 
-        <div className="bg-white p-3 rounded-xl border border-amber-100 flex items-center gap-3">
-          <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
-            <AlertTriangle className="w-4 h-4" />
+        <div className="bg-white p-3.5 rounded-xl border border-amber-100 flex items-center gap-3">
+          <div className="p-2.5 bg-amber-50 text-amber-600 rounded-lg">
+            <AlertTriangle className="w-5 h-5" />
           </div>
           <div>
-            <span className="font-bold text-gray-800">
+            <span className="font-bold text-sm text-gray-800 block">
               Cảnh báo WARNING: Ngoài {minThreshold.toFixed(1)}°C – {maxThreshold.toFixed(1)}°C
             </span>
-            <p className="text-gray-500 text-[11px]">
+            <p className="text-gray-500 text-xs leading-relaxed mt-0.5">
               Phát cảnh báo lên /topic/alerts; 3 lần vi phạm liên tiếp tự leo thang CRITICAL.
             </p>
           </div>
         </div>
 
-        <div className="bg-white p-3 rounded-xl border border-red-100 flex items-center gap-3">
-          <div className="p-2 bg-red-50 text-red-600 rounded-lg">
-            <Flame className="w-4 h-4" />
+        <div className="bg-white p-3.5 rounded-xl border border-red-100 flex items-center gap-3">
+          <div className="p-2.5 bg-red-50 text-red-600 rounded-lg">
+            <Flame className="w-5 h-5" />
           </div>
           <div>
-            <span className="font-bold text-gray-800">
+            <span className="font-bold text-sm text-gray-800 block">
               Khẩn cấp CRITICAL: Lớn hơn {criticalThreshold.toFixed(1)}°C
             </span>
-            <p className="text-gray-500 text-[11px]">
+            <p className="text-gray-500 text-xs leading-relaxed mt-0.5">
               Backend lập tức phát CRITICAL và chuyển máy sang OUT_OF_ORDER.
             </p>
           </div>
