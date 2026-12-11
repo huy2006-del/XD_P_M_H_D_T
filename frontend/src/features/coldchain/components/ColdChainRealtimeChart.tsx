@@ -16,41 +16,31 @@ import type { DataFreshnessState, TelemetryPoint } from '../types';
 
 interface Props {
   data: TelemetryPoint[];
-  machineId: number;
   machineName: string;
   minThreshold: number;
   maxThreshold: number;
   criticalThreshold: number;
   freshness: DataFreshnessState;
-  historyCount: number;
-  realtimeCount: number;
 }
 
 export const ColdChainRealtimeChart: React.FC<Props> = ({
   data,
-  machineId,
   machineName,
   minThreshold,
   maxThreshold,
   criticalThreshold,
   freshness,
-  historyCount,
-  realtimeCount,
 }) => {
   return (
     <div className="bg-white p-5 rounded-2xl shadow-sm border border-gray-100">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-2">
         <div>
-          <h3 className="text-base font-bold text-gray-900">
+          <h3 className="text-lg font-bold text-gray-900">
             Biểu Đồ Nhiệt Độ &amp; Độ Ẩm Theo Thời Gian — {machineName}
           </h3>
-          <p className="text-xs text-gray-500">
-            Nguồn: REST <span className="font-mono text-gray-700">/telemetry/history</span> ({historyCount} điểm) + STOMP WebSocket{' '}
-            <span className="font-mono text-blue-600 font-semibold">/topic/telemetry/{machineId}</span> (+{realtimeCount} điểm mới)
-          </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs font-medium">
+        <div className="flex items-center gap-4 text-sm font-medium">
           <span className="flex items-center gap-1.5 text-blue-600">
             <span className="w-3 h-1 bg-blue-600 rounded-full" /> Nhiệt độ (°C)
           </span>
