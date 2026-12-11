@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
-  Leaf,
+  Apple,
   Boxes,
   ArrowDownToLine,
   History,
@@ -57,7 +57,6 @@ export default function OperatorLayout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const user = useAuthStore((state) => state.userProfile);
   const logout = useAuthStore((state) => state.logout);
 
   useEffect(() => {
@@ -100,11 +99,11 @@ export default function OperatorLayout() {
         className={`fv-sidebar ${menuOpen ? "is-open" : ""}`}
       >
         <div className="fv-sidebar-brand">
-          <div className="fv-brand-icon" style={{ backgroundColor: "#16a34a" }}>
-            <Leaf size={24} color="#ffffff" />
+          <div className="fv-brand-icon">
+            <Apple size={24} />
           </div>
 
-          <span style={{ color: "#16a34a" }}>FreshVend Ops</span>
+          <span>FreshVend</span>
 
           <button
             type="button"
@@ -169,20 +168,8 @@ export default function OperatorLayout() {
             style={{ display: "flex", alignItems: "center", gap: "12px" }}
           >
             <NotificationBell />
-            <span
-              className="fv-user-avatar"
-              style={{ backgroundColor: "#16a34a" }}
-            >
-              {user?.username?.charAt(0).toUpperCase() ?? "O"}
-            </span>
-            <span className="fv-user-name">
-              {user?.username ?? "Operator"}
-            </span>
-            <span
-              className="fv-role-badge"
-              style={{ backgroundColor: "#dcfce7", color: "#166534" }}
-            >
-              {user?.role ?? "OPERATOR"}
+            <span className="fv-role-badge">
+              Nhân viên máy
             </span>
           </div>
         </header>

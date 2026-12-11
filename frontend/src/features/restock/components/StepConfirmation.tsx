@@ -76,16 +76,16 @@ export const StepConfirmation: React.FC<Props> = ({ items, isSubmitting, hasPend
           type="button"
           onClick={handleConfirm}
           disabled={isSubmitting || (items.length === 0 && !hasPendingSession)}
-          className="w-full sm:w-auto justify-center inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3.5 rounded-xl font-bold text-base shadow-lg hover:shadow-xl disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
+          className="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2.5 rounded-lg font-semibold text-sm shadow-sm hover:shadow disabled:opacity-50 disabled:cursor-not-allowed transition-all cursor-pointer"
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="w-5 h-5 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" />
               <span>Đang lưu vào kho & ghi Audit...</span>
             </>
           ) : (
             <>
-              <CheckCircle2 className="w-5 h-5" />
+              <CheckCircle2 className="w-4 h-4" />
               <span>XÁC NHẬN NẠP HÀNG</span>
             </>
           )}

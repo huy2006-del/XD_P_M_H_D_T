@@ -28,7 +28,10 @@ export default function MachineSlotGrid({ slots, onConfigure }: Props) {
         )
         .map(([floor, floorSlots]) => (
           <section className="fv-slot-floor" key={floor}>
-            <h2>Tầng {floor}</h2>
+            <div className="fv-slot-floor-header">
+              <h2>Tầng {floor}</h2>
+              <span className="fv-slot-floor-count">{floorSlots.length} khay</span>
+            </div>
             <div className="fv-slot-grid">
               {floorSlots.map((slot) => (
                 <SlotCard
