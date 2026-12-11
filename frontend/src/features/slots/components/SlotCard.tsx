@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { Settings } from "lucide-react";
 import type { MachineSlot } from "../slotTypes";
 import {
   getSlotInventory,
@@ -131,7 +132,7 @@ export default function SlotCard({
       {/* Mã khay và trạng thái */}
       <div className="fv-slot-top">
         <strong>{slot.slotCode}</strong>
-        <span className="fv-slot-status">
+        <span className={`fv-slot-status status-${slot.status.toLowerCase()}`}>
           {slot.status}
         </span>
       </div>
@@ -213,7 +214,8 @@ export default function SlotCard({
         className="fv-slot-config-button"
         onClick={() => onConfigure(slot)}
       >
-        ⚙ Cấu hình
+        <Settings size={15} />
+        <span>Cấu hình</span>
       </button>
     </article>
   );

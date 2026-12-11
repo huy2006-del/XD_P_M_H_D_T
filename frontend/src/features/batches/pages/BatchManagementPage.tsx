@@ -100,7 +100,7 @@ export const BatchManagementPage: React.FC = () => {
             className="flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-lg text-sm font-bold shadow-sm hover:shadow transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>+ Nhập Lô Mới</span>
+            <span>Nhập Lô Mới</span>
           </button>
         </div>
       </div>

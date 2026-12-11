@@ -1,68 +1,166 @@
-
 .fv-slots-page {
-  padding: 24px;
-  color: #1e293b;
-}
-
-.fv-slot-back {
-  display: inline-block;
-  margin-bottom: 20px;
-  color: #15803d;
-  text-decoration: none;
+  max-width: 1200px;
+  margin: 0 auto;
+  color: #0f172a;
 }
 
 .fv-slots-heading {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.fv-slots-title-row {
+  display: flex;
   align-items: center;
-  margin-bottom: 28px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .fv-slots-heading h1 {
-  font-size: 26px;
-  margin: 0 0 6px;
+  font-size: 24px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
 }
 
-.fv-slots-heading p {
+.fv-machine-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fv-slots-subtitle {
   color: #64748b;
-  margin: 0;
+  font-size: 14px;
+  margin: 6px 0 0;
+}
+
+.fv-slots-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.fv-slot-back,
+.fv-slot-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 14px;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.fv-slot-back:hover,
+.fv-slot-refresh:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #0f172a;
+}
+
+.fv-slot-refresh:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+@keyframes fv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.fv-spin {
+  animation: fv-spin 1s linear infinite;
 }
 
 .fv-slot-machine {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 20px;
 }
 
 .fv-slot-floor {
-  background: #f8fafc;
+  background: #ffffff;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 20px;
+  border-radius: 16px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
-.fv-slot-floor h2 {
-  font-size: 18px;
-  margin: 0 0 18px;
+.fv-slot-floor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.fv-slot-floor-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+
+.fv-slot-floor-count {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  background: #f1f5f9;
+  padding: 3px 10px;
+  border-radius: 999px;
 }
 
 .fv-slot-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 18px;
 }
 
 .fv-slot-card {
-  background: white;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: visible;
+  background: #fcfdfe;
   border: 1px solid #e2e8f0;
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 16px;
   min-width: 0;
-  transition: box-shadow 0.2s;
+  transition:
+    box-shadow 0.2s,
+    border-color 0.2s,
+    transform 0.2s;
 }
 
 .fv-slot-card:hover {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08);
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+  transform: translateY(-1px);
 }
 
 .fv-slot-top,
@@ -75,24 +173,42 @@
 
 .fv-slot-status {
   font-size: 11px;
+  font-weight: 600;
   color: #475569;
   background: #f1f5f9;
-  padding: 4px 7px;
-  border-radius: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.fv-slot-status.status-active {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.fv-slot-status.status-jammed {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.fv-slot-status.status-inactive {
+  background: #f1f5f9;
+  color: #64748b;
 }
 
 .fv-slot-image {
-  height: 95px;
+  height: 92px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 12px 0;
+  margin: 10px 0;
 }
 
 .fv-slot-image img {
-  max-width: 100%;
-  max-height: 90px;
+  width: 80px;
+  height: 80px;
   object-fit: contain;
+  display: block;
+  margin: 0 auto;
 }
 
 .fv-slot-image span {
@@ -102,12 +218,20 @@
 .fv-slot-card h3 {
   text-align: center;
   font-size: 15px;
-  min-height: 38px;
+  font-weight: 600;
+  color: #0f172a;
+  margin: 4px 0 0;
+  min-height: 24px;
 }
 
 .fv-slot-stock {
   font-size: 13px;
+  color: #475569;
   margin: 14px 0 8px;
+}
+
+.fv-slot-stock strong {
+  color: #0f172a;
 }
 
 .fv-slot-progress {
@@ -115,6 +239,7 @@
   border-radius: 20px;
   background: #e2e8f0;
   overflow: hidden;
+  margin-bottom: 12px;
 }
 
 .fv-slot-progress-fill {
@@ -122,65 +247,51 @@
   border-radius: inherit;
 }
 
-.fv-slot-progress-fill.good {
-  background: #22c55e;
-}
-
-.fv-slot-progress-fill.low {
-  background: #f59e0b;
-}
-
-.fv-slot-progress-fill.empty {
-  background: #ef4444;
-}
-
-.fv-slot-empty {
-  padding: 32px;
-  text-align: center;
-  background: #f8fafc;
-  border-radius: 12px;
-}
-
-.fv-slot-error {
-  color: #b91c1c;
-}
-
-@media (max-width: 900px) {
-  .fv-slot-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 560px) {
-  .fv-slots-page {
-    padding: 12px;
-  }
-
-  .fv-slot-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-
-/* Critical stock: 1–20% */
-.fv-slot-progress-fill.critical {
-  background-color: #ef4444;
-}
-
-/* Low stock: 21–40% */
-.fv-slot-progress-fill.low {
-  background-color: #f59e0b;
-}
-
 /* Good stock: above 40% */
 .fv-slot-progress-fill.good {
   background-color: #22c55e;
 }
 
+/* Low stock: 1-40% */
+.fv-slot-progress-fill.low {
+  background-color: #f59e0b;
+}
+
+/* Critical / empty stock */
+.fv-slot-progress-fill.critical,
+.fv-slot-progress-fill.empty {
+  background-color: #ef4444;
+}
+
+/* Empty slots: visible red indicator */
+.fv-slot-card:has(.fv-slot-progress-fill.empty) .fv-slot-progress {
+  background-color: #fee2e2;
+  border: 1px solid #ef4444;
+}
+
+.fv-slot-empty {
+  padding: 40px 24px;
+  text-align: center;
+  background: #ffffff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 16px;
+  color: #64748b;
+  font-size: 14px;
+}
+
+.fv-slot-error {
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 14px;
+}
+
 /* Expiry date and tooltip */
 .fv-slot-expiry {
   position: relative;
-  margin-top: 12px;
+  margin-bottom: 14px;
   font-size: 12px;
   color: #64748b;
   cursor: help;
@@ -191,7 +302,7 @@
   position: absolute;
   bottom: calc(100% + 8px);
   left: 0;
-  z-index: 20;
+  z-index: 100;
   min-width: 240px;
   max-width: 320px;
   padding: 12px;
@@ -199,6 +310,7 @@
   background: #0f172a;
   color: white;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
 }
 
 .fv-slot-tooltip p {
@@ -207,25 +319,34 @@
 }
 
 .fv-slot-expiry:hover .fv-slot-tooltip,
-.fv-slot-expiry:focus-within .fv-slot-tooltip {
+.fv-slot-expiry:focus-within .fv-slot-tooltip,
+.fv-slot-card:hover .fv-slot-tooltip,
+.fv-slot-card:focus-within .fv-slot-tooltip {
   display: block;
 }
 
 /* Slot configuration button */
 .fv-slot-config-button {
-  margin-top: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: auto;
   width: 100%;
   padding: 9px 12px;
   border: 1px solid #bbf7d0;
-  border-radius: 8px;
+  border-radius: 10px;
   background: #f0fdf4;
   color: #15803d;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
 }
 
 .fv-slot-config-button:hover {
   background: #dcfce7;
+  border-color: #86efac;
 }
 
 /* Modal overlay */
@@ -324,93 +445,12 @@
   cursor: not-allowed;
 }
 
-/* Stock progress colors */
-.fv-slot-progress-fill.empty {
-  background-color: #ef4444;
-}
+@media (max-width: 560px) {
+  .fv-slot-floor {
+    padding: 16px;
+  }
 
-.fv-slot-progress-fill.low {
-  background-color: #f59e0b;
-}
-
-.fv-slot-progress-fill.good {
-  background-color: #22c55e;
-}
-
-/* Empty slots: visible red indicator */
-.fv-slot-card:has(.fv-slot-progress-fill.empty)
-.fv-slot-progress {
-  background-color: #fee2e2;
-  border: 1px solid #ef4444;
-}
-
-/* Tooltip when hovering the entire slot card */
-.fv-slot-card {
-  position: relative;
-}
-
-.fv-slot-card:hover .fv-slot-tooltip,
-.fv-slot-card:focus-within .fv-slot-tooltip {
-  display: block;
-}
-
-/* Make tooltip easier to read */
-.fv-slot-tooltip {
-  z-index: 100;
-  min-width: 240px;
-  max-width: 320px;
-  pointer-events: none;
-}
-
-/* Keep tooltip visible outside the card */
-.fv-slot-card {
-  overflow: visible;
-}
-
-
-/* Hình ảnh trái cây */
-.fv-slot-image img {
-  width: 80px;
-  height: 80px;
-  object-fit: contain;
-  display: block;
-  margin: 0 auto;
-}
-
-/* Màu thanh tồn kho */
-.fv-slot-progress-fill.empty {
-  background-color: #ef4444;
-}
-
-.fv-slot-progress-fill.low {
-  background-color: #f59e0b;
-}
-
-.fv-slot-progress-fill.good {
-  background-color: #22c55e;
-}
-
-/* Khay hết hàng */
-.fv-slot-card:has(.fv-slot-progress-fill.empty)
-.fv-slot-progress {
-  background-color: #fee2e2;
-  border: 1px solid #ef4444;
-}
-
-/* Tooltip hiển thị khi hover vào khay */
-.fv-slot-card {
-  position: relative;
-  overflow: visible;
-}
-
-.fv-slot-card:hover .fv-slot-tooltip,
-.fv-slot-card:focus-within .fv-slot-tooltip {
-  display: block;
-}
-
-.fv-slot-tooltip {
-  z-index: 100;
-  min-width: 240px;
-  max-width: 320px;
-  pointer-events: none;
+  .fv-slot-grid {
+    grid-template-columns: 1fr;
+  }
 }

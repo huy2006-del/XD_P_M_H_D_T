@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams, useLocation } from "react-router-dom";
 import axios from "axios";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 
 import MachineSlotGrid from "../components/MachineSlotGrid";
 import SlotConfigModal from "../components/SlotConfigModal";
@@ -53,21 +54,47 @@ export default function MachineSlotsPage() {
     void loadSlots().catch(() => {});
   }, [loadSlots]);
 
+  const totalSlots = slots.length;
+  const totalStock = slots.reduce((sum, item) => sum + item.currentStock, 0);
+  const totalCapacity = slots.reduce((sum, item) => sum + item.capacity, 0);
+
   return (
     <div className="fv-slots-page">
-      <Link to={backUrl} className="fv-slot-back">
-        ← Quay lại danh sách máy
-      </Link>
-
       <div className="fv-slots-heading">
         <div>
-          <h1>Quản lý khay hàng</h1>
-          <p>Máy #{machineId}</p>
+          <div className="fv-slots-title-row">
+            <h1>Quản lý khay hàng</h1>
+            {machineId && (
+              <span className="fv-machine-badge">Máy #{machineId}</span>
+            )}
+          </div>
+          <p className="fv-slots-subtitle">
+            {!loading && !error && totalSlots > 0
+              ? `${totalSlots} khay • Tồn kho ${totalStock}/${totalCapacity} sản phẩm`
+              : "Theo dõi tồn kho và cấu hình sản phẩm cho từng khay."}
+          </p>
+        </div>
+
+        <div className="fv-slots-actions">
+          <Link to={backUrl} className="fv-slot-back">
+            <ArrowLeft size={16} />
+            <span>Quay lại danh sách máy</span>
+          </Link>
+
+          <button
+            type="button"
+            className="fv-slot-refresh"
+            onClick={() => void loadSlots().catch(() => {})}
+            disabled={loading}
+          >
+            <RefreshCw size={15} className={loading ? "fv-spin" : ""} />
+            <span>Làm mới</span>
+          </button>
         </div>
       </div>
 
       {loading ? (
-        <p>Đang tải danh sách khay...</p>
+        <div className="fv-slot-empty">Đang tải danh sách khay...</div>
       ) : error ? (
         <p role="alert" className="fv-slot-error">
           {error}

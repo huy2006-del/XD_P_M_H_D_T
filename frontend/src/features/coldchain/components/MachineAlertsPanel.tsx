@@ -4,7 +4,6 @@ import {
   CheckCircle2,
   Eye,
   RefreshCw,
-  Wifi,
   WifiOff,
 } from 'lucide-react';
 import type { WebSocketConnectionStatus } from '../../../shared/realtime/useWebSocketSubscription';
@@ -98,14 +97,10 @@ export const MachineAlertsPanel: React.FC<Props> = ({
               Toàn hệ thống chưa xử lý: {unresolvedTotal}
             </span>
           </div>
-          <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
-            {wsStatus === 'CONNECTED' ? (
-              <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
-                <Wifi className="w-3.5 h-3.5" /> Đang nhận realtime qua /topic/alerts
-              </span>
-            ) : (
+          {wsStatus !== 'CONNECTED' && (
+            <div className="flex items-center gap-2 text-xs text-gray-500 mt-1">
               <span className="inline-flex items-center gap-1 text-red-600 font-medium">
-                <WifiOff className="w-3.5 h-3.5" /> Mất kết nối /topic/alerts ({wsStatus})
+                <WifiOff className="w-3.5 h-3.5" /> Mất kết nối cảnh báo realtime ({wsStatus})
                 <button
                   onClick={onReconnectWs}
                   className="ml-1 underline text-blue-600 hover:text-blue-800"
@@ -113,8 +108,8 @@ export const MachineAlertsPanel: React.FC<Props> = ({
                   Thử reconnect
                 </button>
               </span>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">

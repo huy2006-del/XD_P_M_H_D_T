@@ -21,6 +21,13 @@ export default function Breadcrumb() {
     ? "/operator/dashboard"
     : "/admin/dashboard";
 
+  const crumbs = segments
+    .map((segment, index) => ({
+      segment,
+      path: "/" + segments.slice(0, index + 1).join("/"),
+    }))
+    .filter(({ segment }) => !/^\d+$/.test(segment));
+
   return (
     <nav
       aria-label="Breadcrumb"
@@ -30,14 +37,11 @@ export default function Breadcrumb() {
         <Home size={16} />
       </Link>
 
-      {segments.map((segment, index) => {
-        const path =
-          "/" + segments.slice(0, index + 1).join("/");
-
-        const isLast = index === segments.length - 1;
+      {crumbs.map((crumb, index) => {
+        const isLast = index === crumbs.length - 1;
 
         return (
-          <span className="fv-breadcrumb-item" key={path}>
+          <span className="fv-breadcrumb-item" key={crumb.path}>
             <ChevronRight size={15} />
 
             {isLast ? (
@@ -45,11 +49,11 @@ export default function Breadcrumb() {
                 className="fv-breadcrumb-current"
                 aria-current="page"
               >
-                {pageNames[segment] ?? segment}
+                {pageNames[crumb.segment] ?? crumb.segment}
               </span>
             ) : (
-              <Link to={path}>
-                {pageNames[segment] ?? segment}
+              <Link to={crumb.path}>
+                {pageNames[crumb.segment] ?? crumb.segment}
               </Link>
             )}
           </span>
