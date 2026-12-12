@@ -64,3 +64,17 @@ export async function updateMachineSlot(
 
   return response.data;
 }
+
+export type MachineSlotStatus = "ACTIVE" | "EMPTY" | "MAINTENANCE" | "JAMMED";
+
+export async function updateMachineSlotStatus(
+  slotId: number,
+  status: MachineSlotStatus
+): Promise<MachineSlot> {
+  const response = await axiosInstance.patch<MachineSlot>(
+    `/api/v1/slots/${slotId}/status`,
+    { status }
+  );
+
+  return response.data;
+}

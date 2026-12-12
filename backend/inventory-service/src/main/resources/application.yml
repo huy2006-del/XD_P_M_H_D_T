@@ -50,9 +50,9 @@ rabbitmq:
       paid: order.paid
 
 vietqr:
-  bank-id: MB
-  account-no: "0000000000"
-  account-name: FRESHVEND
+  bank-id: ${VIETQR_BANK_ID:VCB}
+  account-no: ${VIETQR_ACCOUNT_NO:0000000000}
+  account-name: ${VIETQR_ACCOUNT_NAME:FRESHVEND}
 jwt:
   secret: ${JWT_SECRET:FreshVendSuperSecretKeyForJWTSignatureVerification2026MustBe256Bits!}
 

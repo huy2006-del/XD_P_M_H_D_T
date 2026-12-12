@@ -7,7 +7,6 @@ import com.example.app.dto.ProductRevenueResponse;
 import com.example.app.dto.MachineSlotInventoryResponse;
 import com.example.app.client.MachineSlotClient;
 import com.example.app.client.MachineSlotClient.MachineLocation;
-import com.example.app.entity.PaymentStatus;
 import com.example.app.repository.OrderRepository;
 import com.example.app.repository.SlotBatchInventoryRepository;
 import lombok.RequiredArgsConstructor;
@@ -54,13 +53,13 @@ public class AnalyticsService {
             LocalDateTime until = end.plusDays(1).atStartOfDay();
             todayRevenue = sumDailyRevenue(machineId, productId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
             thisMonthRevenue = sumDailyRevenue(machineId, productId, start.atStartOfDay(), until);
-            successCount = orderRepository.countOrdersForProduct("SUCCESS", machineId, productId, start.atStartOfDay(), until);
-            failedCount = orderRepository.countOrdersForProduct("FAILED", machineId, productId, start.atStartOfDay(), until);
+            successCount = orderRepository.countSuccessfulOrdersForProduct(machineId, productId, start.atStartOfDay(), until);
+            failedCount = orderRepository.countFailedOrdersForProduct(machineId, productId, start.atStartOfDay(), until);
         } else if (machineId == null && from == null && to == null) {
             todayRevenue = orderRepository.sumTodayRevenue();
             thisMonthRevenue = orderRepository.sumThisMonthRevenue();
-            successCount = orderRepository.countByPaymentStatus(PaymentStatus.SUCCESS);
-            failedCount = orderRepository.countByPaymentStatus(PaymentStatus.FAILED);
+            successCount = orderRepository.countSuccessfulOrders();
+            failedCount = orderRepository.countFailedOrders();
         } else {
             LocalDate effectiveFrom = from != null ? from : LocalDate.now().withDayOfMonth(1);
             LocalDate effectiveTo = to != null ? to : LocalDate.now();
@@ -71,8 +70,8 @@ public class AnalyticsService {
             todayRevenue = orderRepository.sumRevenueFiltered(
                     machineId, LocalDate.now().atStartOfDay(), LocalDate.now().atTime(LocalTime.MAX));
             thisMonthRevenue = orderRepository.sumRevenueFiltered(machineId, rangeStart, rangeEnd);
-            successCount = orderRepository.countByPaymentStatusFiltered(PaymentStatus.SUCCESS, machineId, rangeStart, rangeEnd);
-            failedCount = orderRepository.countByPaymentStatusFiltered(PaymentStatus.FAILED, machineId, rangeStart, rangeEnd);
+            successCount = orderRepository.countSuccessfulOrdersFiltered(machineId, rangeStart, rangeEnd);
+            failedCount = orderRepository.countFailedOrdersFiltered(machineId, rangeStart, rangeEnd);
         }
 
         return AnalyticsOverviewResponse.builder()

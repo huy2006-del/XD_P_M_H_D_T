@@ -6,6 +6,8 @@ import type { MachineSlot } from "../slotTypes";
 import {
   getSlotProducts,
   updateMachineSlot,
+  updateMachineSlotStatus,
+  type MachineSlotStatus,
   type SlotProduct,
 } from "../services/slotService";
 
@@ -20,11 +22,19 @@ export default function SlotConfigModal({
   onClose,
   onSaved,
 }: Props) {
+  const normalizedInitialStatus = (
+    slot.status?.toUpperCase() || "EMPTY"
+  ) as MachineSlotStatus;
   const [products, setProducts] = useState<SlotProduct[]>([]);
   const [productId, setProductId] = useState(
-    slot.productId === null ? "" : String(slot.productId)
+    slot.productId === null || slot.productId === undefined
+      ? ""
+      : String(slot.productId)
   );
   const [capacity, setCapacity] = useState(String(slot.capacity));
+  const [status, setStatus] = useState<MachineSlotStatus>(
+    normalizedInitialStatus
+  );
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -84,11 +94,33 @@ export default function SlotConfigModal({
       return;
     }
 
+    if (status === "ACTIVE" && slot.currentStock === 0) {
+      setError("Khay hết hàng không thể chuyển sang trạng thái ACTIVE. Hãy chọn EMPTY rồi nạp hàng.");
+      return;
+    }
+
+    if (status === "EMPTY" && slot.currentStock > 0) {
+      setError("Không thể đặt khay còn hàng sang trạng thái EMPTY.");
+      return;
+    }
+
     try {
       setSaving(true);
 
-      await updateMachineSlot(slot, parsedProductId, parsedCapacity);
-      await onSaved();
+      const currentProductId = slot.productId ?? null;
+      const configChanged =
+        parsedProductId !== currentProductId || parsedCapacity !== slot.capacity;
+      const statusChanged = status !== normalizedInitialStatus;
+
+      if (configChanged) {
+        await updateMachineSlot(slot, parsedProductId, parsedCapacity);
+      }
+      if (statusChanged) {
+        await updateMachineSlotStatus(slot.slotId, status);
+      }
+      if (configChanged || statusChanged) {
+        await onSaved();
+      }
       onClose();
     } catch (err: unknown) {
       const message = axios.isAxiosError(err)
@@ -165,6 +197,32 @@ export default function SlotConfigModal({
 
           <p className="fv-slot-modal-hint">
             Tồn kho hiện tại: {slot.currentStock} sản phẩm
+          </p>
+
+          <label htmlFor="fv-slot-status">Trạng thái khay</label>
+
+          <select
+            id="fv-slot-status"
+            value={status}
+            onChange={(event) =>
+              setStatus(event.target.value as MachineSlotStatus)
+            }
+            disabled={saving}
+          >
+            <option value="ACTIVE" disabled={slot.currentStock === 0}>
+              Hoạt động (ACTIVE){slot.currentStock === 0 ? " — cần nạp hàng trước" : ""}
+            </option>
+            <option value="EMPTY" disabled={slot.currentStock > 0}>
+              Trống (EMPTY){slot.currentStock > 0 ? " — chỉ khi tồn kho = 0" : ""}
+            </option>
+            <option value="MAINTENANCE">Bảo trì (MAINTENANCE)</option>
+            <option value="JAMMED">Kẹt motor (JAMMED)</option>
+          </select>
+
+          <p className="fv-slot-modal-hint">
+            {slot.currentStock > 0
+              ? "Khay đang có hàng: chọn ACTIVE để mở bán lại trên Kiosk."
+              : "Khay đang hết hàng: chọn EMPTY để mở khóa, sau đó nạp hàng sẽ tự chuyển sang ACTIVE."}
           </p>
 
           {error && (

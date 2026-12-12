@@ -9,36 +9,46 @@ and JJWT versions are managed by `backend/pom.xml`.
 
 ## Run the whole project with Docker Compose (9 containers)
 
-Install Java 17+, Maven, and start Docker Desktop. Open a PowerShell terminal
-at the repository root (`C:\XD_P_M_H_D_T`).
+Install Docker Desktop and Java 17 or newer. Maven and Node.js are not required;
+the Maven wrapper builds the backend, and Compose runs the frontend in a Node
+container. Open PowerShell at the repository root (`C:\XD_P_M_H_D_T`).
 
-**Step 1 — Build backend JAR packages:**
+**Step 1 — Build the backend JARs** (required before the first start and after
+backend code changes; Compose mounts these JARs into the service containers):
 
 ```powershell
 Set-Location backend
 .\mvnw.cmd clean package -DskipTests
 Set-Location ..
-
 ```
 
-To rebuild a single updated service without rebuilding everything, run
-`.\mvnw.cmd clean package -pl <module-name> -DskipTests` and then
-`docker compose restart <service-name>`.
-
-**Step 2 — Start all 9 containers (`postgres`, `redis`, `rabbitmq`, `discovery-server`, `api-gateway`, `identity-service`, `inventory-service`, `machine-coldchain-service`, `frontend`):**
-
-Set the shared `JWT_SECRET` before running Compose. Keep the same value across
-restarts to preserve existing sessions.
+**Step 2 — Create a persistent JWT secret once.** The root `.env` file is
+git-ignored. This command adds a random secret if `.env` does not already contain
+one; keep the same secret across restarts to preserve existing sessions.
 
 ```powershell
-$jwtBytes = [byte[]]::new(48)
-$jwtRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-$jwtRandom.GetBytes($jwtBytes)
-$jwtRandom.Dispose()
-$env:JWT_SECRET = [Convert]::ToBase64String($jwtBytes)
-docker compose up -d
-
+if (-not (Test-Path .env) -or -not (Select-String -Path .env -Pattern '^JWT_SECRET=' -Quiet)) {
+    $jwtBytes = [byte[]]::new(48)
+    $jwtRandom = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $jwtRandom.GetBytes($jwtBytes)
+    $jwtRandom.Dispose()
+    "JWT_SECRET=$([Convert]::ToBase64String($jwtBytes))" | Add-Content -Path .env -Encoding ascii
+}
 ```
+
+**Step 3 — Start the stack:**
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+Compose starts `postgres`, `redis`, `rabbitmq`, `discovery-server`,
+`api-gateway`, `identity-service`, `inventory-service`,
+`machine-coldchain-service`, and `frontend`. On the first run, image downloads,
+database initialization, and frontend dependency installation can take a few
+minutes. Check service output with `docker compose logs -f <service-name>` if a
+container is not healthy.
 
 * Frontend Web App: `http://localhost:5173` (Kiosk Simulator: `http://localhost:5173/kiosk-simulator`)
 * API Gateway: `http://localhost:8080`
@@ -52,6 +62,16 @@ When testing protected endpoints in Swagger UI, select `http://localhost:8080`
 under **Servers**, log in at `POST /api/v1/auth/login` (`admin` / `admin123`),
 copy `token`, and paste it into **Authorize**.
 
+To rebuild one backend service after changing its code, run (replace the module
+and service names as needed):
+
+```powershell
+Set-Location backend
+.\mvnw.cmd clean package -pl machine-coldchain-service -am -DskipTests
+Set-Location ..
+docker compose restart machine-coldchain-service
+```
+
 Stop all containers from the repository root:
 
 ```powershell
@@ -59,7 +79,8 @@ docker compose down
 
 ```
 
-`docker compose down -v` also deletes the database data volume.
+`docker compose down -v` also deletes the database and uploaded-product data
+volumes; use it only when you intend to reset that data.
 
 ## Run the whole project (Windows PowerShell — Local Dev)
 
@@ -68,7 +89,8 @@ PowerShell terminals at the repository root (`C:\XD_P_M_H_D_T`).
 
 **Terminal 1 — PostgreSQL, Redis & RabbitMQ:**
 
-Set `JWT_SECRET` in this terminal using the Compose setup above.
+Create the root `.env` secret as described in the Docker setup above; Compose
+loads it automatically.
 
 ```powershell
 docker compose up -d postgres redis rabbitmq
@@ -146,7 +168,8 @@ docker compose down
 
 ```
 
-`docker compose down -v` also deletes the database data volume.
+`docker compose down -v` also deletes the database and uploaded-product data
+volumes; use it only when you intend to reset that data.
 
 If your terminal is currently inside `frontend`, run `Set-Location ..` (or
 `cd ..`) to return to the repository root. To switch straight to the backend,

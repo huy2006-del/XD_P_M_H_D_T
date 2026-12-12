@@ -227,6 +227,7 @@ public class ReportService {
         for (Order order : orders) {
             if (order.getPaymentStatus() == com.example.app.entity.PaymentStatus.SUCCESS
                     && order.getDispenseStatus() != com.example.app.entity.DispenseStatus.JAMMED
+                    && order.getDispenseStatus() != com.example.app.entity.DispenseStatus.REFUNDED
                     && order.getTotalAmount() != null) {
                 totalPaid = totalPaid.add(order.getTotalAmount());
             }

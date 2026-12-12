@@ -19,14 +19,15 @@ public class VietQRService {
     private String accountName;
 
     public String generateQrUrl(String orderCode, BigDecimal amount) {
-        String addInfo = URLEncoder.encode(orderCode, StandardCharsets.UTF_8);
+        String addInfo = URLEncoder.encode(orderCode, StandardCharsets.UTF_8).replace("+", "%20");
+        String encodedAccountName = URLEncoder.encode(accountName, StandardCharsets.UTF_8).replace("+", "%20");
         return String.format(
             "https://img.vietqr.io/image/%s-%s-compact2.png?amount=%s&addInfo=%s&accountName=%s",
             bankId,
             accountNo,
             amount.toPlainString(),
             addInfo,
-            URLEncoder.encode(accountName, StandardCharsets.UTF_8)
+            encodedAccountName
         );
     }
 }
